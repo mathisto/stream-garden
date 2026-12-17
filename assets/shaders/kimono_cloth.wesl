@@ -27,7 +27,11 @@
 //   reads about 0.6 as bright). Each grain takes its own shade, as the granite's do: most
 //   between 0.6 and 1.4 of the mean, and one in eight a dark mica fleck, so a coat on wet gray
 //   cotton reads as grains rather than as a darker patch.
-// * Blood, from its map over the same atlas (phase 6).
+// * Blood (phase 6, `src/stain.rs` paints the map): rgb is the share of each channel the stain
+//   absorbs, which the CPU works out from hemoglobin's spectrum over the light's path through
+//   the blood each texel holds and from how far it has oxidized toward brown; the stain sits in
+//   the fibers, under the wet veil and the grains. Alpha is how much of it is still liquid,
+//   which makes it a little glossier.
 //
 // The maps share the pattern's UV atlas (`kimono.rs`): every panel is its own rectangle, so a
 // texel never straddles two panels.
@@ -41,7 +45,8 @@ import bevy_pbr::render::{
 // x: sheen, y: how much of the wet look to apply (1: all), z: skin showing through wet cloth,
 // w: grit strength.
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> cloth: vec4<f32>;
-// rgb: fresh blood's color (linear), w: how much darker it dries.
+// w over 0.75: `--blood-view` (the map then holds the blood's amount, its oxidized share and its
+// liquid share); rgb unused.
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var<uniform> blood: vec4<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var wet_map: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var wet_samp: sampler;
@@ -89,7 +94,8 @@ fn fragment(
     // the cotton's capacity) does the rest.
     let wet = smoothstep(0.0, 0.8, wmap.r);
     let skin = wmap.g;
-    let red = textureSample(blood_map, blood_samp, in.uv).r;
+    let bmap = textureSample(blood_map, blood_samp, in.uv);
+    let blood_view = blood.w > 0.75;
     let gmap = textureSample(grit_map, grit_samp, in.uv);
     // Grains: each 2 mm cell holds one when its hash is under the coat's share.
     let share = clamp(gmap.r * cloth.w, 0.0, 1.0);
@@ -101,7 +107,9 @@ fn fragment(
     let shade = mix(1.0, select(0.6 + 0.8 * h2, 0.15, h2 < 0.125), fine);
 
     var col = pbr_input.material.base_color.rgb;
-    col = mix(col, blood.rgb, clamp(red, 0.0, 1.0));
+    if !blood_view {
+        col *= 1.0 - bmap.rgb;
+    }
     // Wet cotton: a gray veil over the robe's shade, or over the skin where it lies on it.
     let behind = mix(col * SHADE, SKIN, clamp(cloth.z * skin, 0.0, 1.0));
     col = mix(col, wet_albedo(col, behind), clamp(cloth.y * wet, 0.0, 1.0));
@@ -111,6 +119,12 @@ fn fragment(
         // `--wet-view`: white dry, blue capillary water, red free water.
         col = mix(vec3(0.8), vec3(0.05, 0.2, 0.9), smoothstep(0.0, 0.8, wmap.r));
         col = mix(col, vec3(0.9, 0.1, 0.05), smoothstep(0.8, 1.0, wmap.r));
+    }
+    if blood_view {
+        // `--blood-view`: gray clean, red fresh blood, blue where it has oxidized, darker where
+        // the texel holds more blood (r is the square root of half a saturation of it).
+        let hue = mix(vec3(1.0, 0.1, 0.1), vec3(0.2, 0.35, 1.0), bmap.g);
+        col = mix(vec3(0.8), hue * (1.0 - 0.75 * bmap.r), smoothstep(0.0, 0.1, bmap.r));
     }
     if gmap.b > 0.5 {
         // `--grit-view`: the coat's share in orange over white.
@@ -126,6 +140,10 @@ fn fragment(
     // Wet cloth is a little glossier; grains are rough.
     pbr_input.material.perceptual_roughness = mix(pbr_input.material.perceptual_roughness, 0.55, wet);
     pbr_input.material.perceptual_roughness = mix(pbr_input.material.perceptual_roughness, 0.95, grit);
+    // Liquid blood on the surface is glossier still.
+    if !blood_view {
+        pbr_input.material.perceptual_roughness = mix(pbr_input.material.perceptual_roughness, 0.4, bmap.a);
+    }
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);

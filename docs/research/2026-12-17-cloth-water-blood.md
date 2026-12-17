@@ -616,3 +616,74 @@ they stay wet for hours; and runs with the same flags differ in the skirt's drap
 false-color views come from different runs. For phase 6, blood can follow the same pattern: a per-texel amount on
 `wet::Sheet`, `TexelsOf` from particle to texels, `Below` and `land` for drops falling onto water, gravel or ground,
 a ledger with its own test, and a channel of the kimono's map that the shader reads.
+
+**2026-12-17, phase 6 (blood in the kimono).** `src/stain.rs` keeps blood per texel of phase 3's atlas, on the same
+`wet::Sheet` as the water and the sand: the whole blood a texel holds, the part still liquid, and how much of it has
+oxidized to methemoglobin and on to hemichrome. The liquid in a texel is the robe's water plus the liquid blood, one
+mixture that moves by phase 3's Richards equation with its own constants. The capillary head scales with surface
+tension over density and the conductivity with density over viscosity, so Lucas-Washburn's coefficient for blood alone
+is 0.22 of water's (0.055 against 0.072 N/m, 3.5 against 1.0 mPa·s), and blood moves as its share of the mixture's
+flux. In dry cotton the liquid is all blood and creeps; in wet cotton the blood joins water that already conducts, so
+the same volume spreads wider and paler. Past saturation a film head of 1 cm per unit pushes the excess on, and past
+twice saturation it drips. The weave's conductivity varies by up to 45% over 12 mm cells and runs 1.3 times faster
+along the warp, so fronts come out uneven. Liquid blood dries at the robe's rate over its water, 80% of its volume;
+at the stain's edge it dries twice as fast and the liquid within 12 mm flows out to make up the loss, carrying
+hemoglobin to a rim, the coffee-ring effect. Fresh blood's oxyhemoglobin turns to methemoglobin with a time constant of 6 hours and
+on to hemichrome over 72 hours, a tenth as fast while liquid. No source gave these times for a stain on cloth, so
+they, and the powers of fresh blood's transmittance that color the oxidized forms, are estimates tuned by eye:
+over white cotton a soaked texel reads sRGB (0.64, 0.03, 0.0) fresh and (0.26, 0.10, 0.0) as hemichrome. The map
+holds the light each channel loses, from phase 5's hemoglobin spectrum over a light path of six layer thicknesses,
+and the shader multiplies the cotton by what is left and makes it glossier where blood is liquid; the grit and
+wetness code paths are unchanged. Under water liquid blood leaves a texel within 3 s and dried blood within 120 s,
+into the river or the pond through `BloodSources::bleed`; overflow and run-off gather at the nearest particle into
+0.05 mL drops that land in the water (the same sources) or on the ground, which is booked but not drawn.
+
+A wound (`--bleed X,Y,Z,RATE[,START[,STOP]]`, in the body's rest frame, mL/s) rides the bone of the nearest collision
+sphere and keeps its height over it, up to 6 cm, since the spheres sit inside the skin. Each 0.1 s its blood runs down
+the spheres under gravity in 1 cm steps until cloth lies within 2.5 cm, it leaves the body, or it reaches the water.
+The robe takes it as a spot 12 mm wide on the layer touching the skin and on any layer within 2 cm over it. The first
+version gave it all to the nearest texels: those were the inner front panel's, under the outer one, and the stain held
+0.44 mL without showing at all. `--blood-age N` runs the color's chemistry N times fast, `--wet-robe S` starts the
+robe wet at saturation S, `--blood-view` paints the map in false color (gray clean, red fresh, blue oxidized, darker
+for more blood), and `RILL_STAIN=0` turns the module off.
+
+The tests: in a dry strip blood's front follows the square root of time with b^2 of 0.345 mm2/s against water's 1.502,
+a ratio of 0.230 where surface tension over viscosity gives 0.218 (41.8 against 81.9 mm after an hour). 0.5 mL on dry
+cloth covers 349 texels at a mean of 0.60 saturation; on cloth wet at 0.6 it covers 1,017 at 0.20, and green light
+through the mean rises from 0.006 to 0.068. Before drying the edge holds 0.38 against 0.50 inside; dried, the edge holds
+0.60 against 0.20, and the middle has gone from transmittance (0.48, 0.008, 0.0005) to (0.24, 0.12, 0.09), browner and
+darker in the red. With dripping and washing both exercised, 0.24 mL in balances against 0.084 washed, 0.017 dripped and
+0.139 held to 1e-4 of the total.
+
+In the game (`.scratch/cloth/phase6/tools/shots.sh`) a wound on the left of the chest bleeds 0.05 mL/s from 1 s to 15
+s. With the cloth's clock 20 times fast, drying 10 times fast and the chemistry 10 times more, the stain is crimson at
+5 s, 0.45 mL on 245 texels at 15 s, and dry and dark brown at 60 s: 0.70 mL on 340 texels, a mean saturation of 0.86
+and a peak of 2.3. With drying at the real rate, after 25 s the same wound covers 495 texels at a peak of 0.81 on the dry
+robe and 4,253 texels at a peak of 0.33 on a robe wet at 0.6: 8.6 times the area at 0.41 of the depth, running down
+toward the obi, and reading orange-red where the dry stain is crimson. A thigh wound bleeding 3 mL/s for 15 s on the
+bank leaves 4.4 of its 45 mL in the robe; 40.6 mL drips onto the grass. Wading in, 1.4 mL washes out within 30 s and
+1.5 mL by 45 s, which clears the stain below the waterline; the rest lies above it, since the wound sits 60 cm up
+and the water is 38 cm deep. That is about 0.1 mL/s into a stream where phase 5's 50 mL/s source draws one plume, so
+no plume shows. A 25 mL/s cut to the thigh while standing midstream, an arterial bleed, sends 540 of its 550 mL into
+the river, nearly all as drops off the soaked robe and 4 to 5 mL washed out of it, and draws a dark red cloud from the
+legs about a meter downstream to the riffle, by day and at dusk. Through every run the books close to 1.5e-5 mL or better.
+
+Cost, on the main thread, as means over 600 frames in the shots: 0.04 to 0.49 ms a frame for a stain on a dry robe,
+1.0 to 1.8 ms on the wet robe of 4,253 texels with the cloth's clock 20 times fast, whose longest update took 26 ms,
+and 0.5 to 2.1 ms through the rinse. Three `--bench 4 --passes` runs each way at 21 s, with
+the chest stain of 0.7 mL wicking at the real rate, alternated with `RILL_STAIN=0`, read frame times of 27.9, 26.9
+and 25.9 ms against 28.3, 26.7 and 26.6 ms, and the main opaque pass 1.30, 1.26 and 1.29 ms against 1.26, 1.29 and
+1.23 ms; there the stain took 0.11 to 0.12 ms a frame and its longest update 1.1 to 2.2 ms. The differences sit
+inside the runs' spread.
+
+Shots and the contact sheet are in `.scratch/cloth/phase6/`; the tools there take them again. The bar is met for
+the stain: it grows, darkens and rims, and spreads wider and paler on the wet robe. It is met only in part for the
+rinse: the robe washes out on cue and the books show it reaching the river, but a robe holds a few milliliters
+against the tens per second a visible plume needs, so the plume shot uses a bleeding wound. Weak points: the rim is
+clear in the numbers and in `--blood-view` but faint in the normal render; at 4 mm a texel the stain's edge reads as
+pixel steps from 1 m; the dilute stain on wet cloth reads orange more than pink; blood on the skin and on the ground
+is not drawn; and with the cloth's clock sped up, a large wet stain costs a hitch of up to 26 ms. For phase 8, a cut
+can become a `WoundSpec` at the blade's contact point in the body's rest frame, set on the body by `place_wounds`
+(today it runs once, on the command line's wounds, when the body first appears), the cloth will need its own slit, and `fall_drops` already
+knows where each drop meets the ground, so a stain map on `gravel::Field` can take those drops beside the books'
+total.

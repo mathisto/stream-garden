@@ -1513,7 +1513,7 @@ pub struct KimonoExt {
     /// z: how much more light a wet patch lets through (phase 3), w: grit's strength.
     #[uniform(100)]
     pub cloth: Vec4,
-    /// The blood's color (linear rgb) and how dark it dries (w).
+    /// w over 0.75 turns on `--blood-view` (phase 6, `stain.rs`); rgb unused.
     #[uniform(101)]
     pub blood: Vec4,
     /// Wetness, blood and grit over the pattern's atlas, in the red channel, 0 to 1.
@@ -1573,7 +1573,7 @@ fn enabled() -> bool {
 #[derive(Component)]
 pub struct Kimono {
     pub cloth: Box<Cloth>,
-    body: Entity,
+    pub(crate) body: Entity,
     mesh: Handle<Mesh>,
     player: Player,
     shown: bool,

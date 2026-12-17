@@ -73,6 +73,7 @@ mod seasons;
 mod shishi;
 mod sim;
 mod slab;
+mod stain;
 mod snowfall;
 mod solari;
 mod stars;
@@ -335,8 +336,11 @@ fn parse_cli() -> Cli {
             "--no-relief" => cli.no_relief = true,
             "--relief-gain" => cli.relief_gain = args.next().and_then(|v| v.parse().ok()),
             "--passes" => cli.passes = true,
-            // Read by `solari.rs`, `wet.rs` and `grit.rs` from the command line themselves.
-            "--solari" | "--restir" | "--no-taa" | "--wet-view" | "--grit-view" => {}
+            // Read by `solari.rs`, `wet.rs`, `grit.rs` and `stain.rs` from the command line themselves.
+            "--solari" | "--restir" | "--no-taa" | "--wet-view" | "--grit-view" | "--blood-view" => {}
+            "--blood-age" | "--wet-robe" => {
+                args.next();
+            }
             "--tour" => {
                 args.next();
             }
@@ -522,7 +526,7 @@ fn main() {
     .add_plugins(caustics::CausticsPlugin)
     .add_plugins(rain::RainPlugin)
     .add_plugins(walk::WalkPlugin)
-    .add_plugins((wet::WetPlugin, wade::WadePlugin, grit::GritPlugin))
+    .add_plugins((wet::WetPlugin, wade::WadePlugin, grit::GritPlugin, stain::StainPlugin))
     .add_plugins(body::BodyPlugin)
     .add_plugins(cloth::ClothPlugin)
     .add_plugins(wind::WindPlugin)

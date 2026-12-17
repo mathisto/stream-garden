@@ -168,7 +168,11 @@ impl BloodCli {
                     match (a.as_str(), &p[..]) {
                         ("--bleed", [x, z, rate]) => cli.sources.push([*x, *z, *rate]),
                         ("--pour", [x, z, liters]) => cli.pours.push([*x, *z, *liters]),
-                        _ => eprintln!("{a} wants X,Z,LITERS (per second for --bleed)"),
+                        // Four to six numbers are a wound on the walker (`stain.rs`).
+                        ("--bleed", p) if (4..=6).contains(&p.len()) => {}
+                        _ => eprintln!(
+                            "{a} wants X,Z,LITERS (per second for --bleed), or X,Y,Z,RATE for a wound"
+                        ),
                     }
                 }
                 "--bleed-pond" => cli.pond_center = args.next().and_then(|v| v.parse().ok()),
@@ -243,7 +247,7 @@ pub fn river_field(sim: &Sim, sources: &[(Vec2, f32)]) -> Vec<f32> {
 
 /// Hands this frame's sources to the river (CPU field and GPU buffer, rewritten only when they
 /// change) and to the pond.
-fn feed_blood(
+pub(crate) fn feed_blood(
     time: Res<Time>,
     cli: Res<crate::Cli>,
     mut sources: ResMut<BloodSources>,
