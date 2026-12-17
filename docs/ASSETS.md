@@ -1,6 +1,6 @@
 # Third-party assets
 
-The third-party assets behind the walker's body, where they came from and under what license. The fetched copies live
+The third-party assets behind the walker's body and the kimono's cloth, where they came from and under what license. The fetched copies live
 in `downloads/` (gitignored), each in its own folder with a `LICENSE.txt` beside it; what the game loads is generated
 from them by a script in `tools/` and committed under `assets/`. The rocks, textures and recordings that
 `tools/fetch_assets.py` fetches into `assets/vendor/` keep their provenance in `assets/PROVENANCE.csv`.
@@ -10,7 +10,17 @@ from them by a script in `tools/` and committed under `assets/`. The rocks, text
 | MPFB 2.0.18, the MakeHuman add-on for Blender | <https://extensions.blender.org/add-ons/mpfb/> (code at <https://github.com/makehumancommunity/mpfb2>) | Code GPL-3.0-or-later; the meshes it exports are CC0 | 2026-12-17 | `downloads/mpfb2/` (sha256 `c075b3e9…2dad`, matching the platform's) | Building the body in Blender (`tools/blender/body.py`); installed into a scratch Blender user folder only |
 | MakeHuman system assets (base mesh targets, skins, eyes, eyebrows, hair, rigs) | <https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html>, file from `files2.makehumancommunity.org` | CC0 1.0 | 2026-12-17 | `downloads/makehuman-system-assets/` | The body's mesh, skin texture, eyes, eyebrows, hair and skeleton |
 | `assets/models/body/body.glb` | Made here from the two rows above by `tools/blender/body.py` | CC0 1.0 (a MakeHuman export) | 2026-12-17 | `assets/models/body/` | The walker's body (`src/body.rs`) |
-| Quaternius Universal Base Characters, Standard (free) | <https://quaternius.itch.io/universal-base-characters> | CC0 1.0 | 2026-12-17 | `downloads/quaternius-ubc/` | Not used: compared against MakeHuman and set aside (see below) |
+| Quaternius Universal Base Characters, Standard (free) | <https://quaternius.itch.io/universal-base-characters> | CC0 1.0 | 2026-12-17 | None: `downloads/quaternius-ubc/` was deleted after the comparison | Not used: compared against MakeHuman and set aside (see below) |
+| Poly Haven "Rough Linen", 2K JPG (color, OpenGL normal, roughness, displacement; a 27 cm tile) | <https://polyhaven.com/a/rough_linen> | CC0 1.0 | 2026-12-17 | `downloads/polyhaven-rough_linen/` | Candidate for the kimono's weave |
+| Poly Haven "Stretch Poplin", 2K JPG (the same four maps; a 29 cm tile) | <https://polyhaven.com/a/stretch_poplin> | CC0 1.0 | 2026-12-17 | `downloads/polyhaven-stretch_poplin/` | Candidate for the kimono's weave |
+| ambientCG Fabric 082 A, 2K JPG zip | <https://ambientcg.com/view?id=Fabric082A> | CC0 1.0 | 2026-12-17 | `downloads/ambientcg-Fabric082A/` | Candidate for the kimono's weave |
+| ambientCG Fabric 036, 2K JPG zip | <https://ambientcg.com/view?id=Fabric036> | CC0 1.0 | 2026-12-17 | `downloads/ambientcg-Fabric036/` | Candidate for the kimono's weave |
+| ambientCG Fabric 019, 2K JPG zip | <https://ambientcg.com/view?id=Fabric019> | CC0 1.0 | 2026-12-17 | `downloads/ambientcg-Fabric019/` | Set aside: a knit, not a woven cloth |
+
+Texturelabs' "Fabric 122" (<https://texturelabs.org/textures/fabric_122/>) was also considered. Its terms
+(<https://texturelabs.org/terms/>) allow use in a game sold as a game, but forbid redistributing the texture, shipping it
+where a player could extract it, and using it to assist AI image generation, so it would need packed assets. We prefer
+the CC0 sets above.
 
 ## Why MakeHuman over Quaternius
 
