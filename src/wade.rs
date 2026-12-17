@@ -41,6 +41,16 @@ const SHIN_RADIUS: f32 = 0.06;
 const THIGH_RADIUS: f32 = 0.085;
 /// Seconds between the rings a leg moving through the pond sends.
 const POND_WAKE_EVERY: f32 = 0.22;
+/// Height of the ankle joint over the zori's sole, m: 0.039 of stature (Drillis and Contini's
+/// segment proportions, 1966) plus the zori's 1.8 cm. Water this far under the ankle covers the
+/// sole.
+const ANKLE: f32 = 0.085;
+/// Water this deep over the sole soaks it at a footfall, m: it covers the zori and wets the
+/// tabi's sole (an estimate).
+const SOLE_SOAK: f32 = 0.02;
+/// Hours a soaked sole takes to dry: the tabi's heavy cotton, as the DTIC report's cotton duck
+/// (362 g/m2, 5.5 h; `wet.rs`), with the straw drying alongside.
+pub const SOLE_DRY_HOURS: f32 = 5.5;
 
 /// The share of the walking pace left in water `depth` deep.
 pub fn pace(depth: f32) -> f32 {
@@ -90,11 +100,18 @@ pub struct Wading {
     frames: u32,
     /// The water at the walker's feet: depth, m.
     pub depth: f32,
+    /// Each sole's wetness (left, right), 0 dry to 1 soaked: set from the depth at each
+    /// footfall and while the foot stands in water, drained by a drying clock here and by the
+    /// damp prints it leaves (`grit.rs`).
+    pub sole: [f32; 2],
+    /// Water over each sole this frame, m (0 out of it).
+    pub ankle_depth: [f32; 2],
 }
 
 #[allow(clippy::too_many_arguments, clippy::needless_range_loop)]
-fn legs_in_water(
+pub(crate) fn legs_in_water(
     cli: Res<Cli>,
+    wet_args: Option<Res<crate::wet::WetArgs>>,
     time: Res<Time<Real>>,
     walker: Res<Walker>,
     mut river: ResMut<River>,
@@ -114,9 +131,27 @@ fn legs_in_water(
     let pond = crate::pond::pond_water(&river.bed);
     let in_pond = |p: Vec2| pond.as_ref().is_some_and(|w| w.covers(p.x, p.y, 0.0));
 
-    // Steps into the pond ring it.
+    // A sole dries on the game's clock and `--dry-scale` (`--wet-lapse` speeds the cloth's
+    // wicking, which soles and prints do not do).
+    let dry_scale = wet_args.map_or(1.0, |a| a.dry_scale);
+    let dry = dt * dry_scale / (SOLE_DRY_HOURS * 3600.0);
+    for s in &mut state.sole {
+        *s = (*s - dry).max(0.0);
+    }
+
+    // Steps into the pond ring it; steps into any water soak the sole.
     for f in footfalls.read() {
         let p = f.pos.xz();
+        let k = match f.foot {
+            crate::walk::Foot::Left => 0,
+            crate::walk::Foot::Right => 1,
+        };
+        if let Some(surface) = crate::wet::water_surface(&river, pond.as_ref(), p) {
+            let depth = surface - f.pos.y;
+            if depth > 0.0 {
+                state.sole[k] = state.sole[k].max((depth / SOLE_SOAK).min(1.0));
+            }
+        }
         if let Some(w) = pond.as_ref()
             && in_pond(p)
         {
@@ -145,6 +180,11 @@ fn legs_in_water(
             let at = |j: usize| pose.world.point(pose.model[j].p);
             let (hip, knee, ankle) = (at(b.thigh[s]), at(b.shin[s]), at(b.foot[s]));
             let surface = crate::wet::water_surface(&river, pond.as_ref(), ankle.xz());
+            // A foot standing in water keeps its sole soaked.
+            state.ankle_depth[s] = surface.map_or(0.0, |w| (w - (ankle.y - ANKLE)).max(0.0));
+            if state.ankle_depth[s] > SOLE_SOAK {
+                state.sole[s] = 1.0;
+            }
             let Some((point, radius)) = surface.and_then(|s| waterline(ankle, knee, hip, s)) else {
                 state.last[s] = None;
                 continue;
@@ -181,6 +221,7 @@ fn legs_in_water(
         }
     } else {
         state.last = [None; 2];
+        state.ankle_depth = [0.0; 2];
     }
     if river.sim.legs != legs {
         river.sim.legs = legs;

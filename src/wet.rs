@@ -152,7 +152,7 @@ pub struct Sheet {
     pub edges: Vec<[u32; 2]>,
     /// Gutter texels next to a panel and the panel texel to copy, so the map's filtering does
     /// not darken the panels' edges toward the empty gutter.
-    gutter: Vec<[u32; 2]>,
+    pub(crate) gutter: Vec<[u32; 2]>,
 }
 
 impl Sheet {
@@ -319,7 +319,7 @@ impl Sheet {
 
     /// A per-vertex value at texel `t`, bilinear over its grid cell.
     #[inline]
-    fn bilerp(&self, t: usize, v: &[f32]) -> f32 {
+    pub(crate) fn bilerp(&self, t: usize, v: &[f32]) -> f32 {
         let c = self.corner[t] as usize;
         let nu = self.nu[self.panel[t] as usize] as usize;
         let [fu, fv] = self.frac[t];
@@ -854,7 +854,7 @@ fn wet_map_image(w: usize, h: usize) -> Image {
 }
 
 #[allow(clippy::too_many_arguments, clippy::needless_range_loop)]
-fn wet_kimonos(
+pub(crate) fn wet_kimonos(
     mut commands: Commands,
     cli: Res<Cli>,
     args: Res<WetArgs>,

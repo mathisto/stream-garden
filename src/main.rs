@@ -46,6 +46,7 @@ mod fireflies;
 mod gpu;
 mod grass;
 mod gravel;
+mod grit;
 mod highlight;
 mod kimono;
 mod koi;
@@ -334,8 +335,8 @@ fn parse_cli() -> Cli {
             "--no-relief" => cli.no_relief = true,
             "--relief-gain" => cli.relief_gain = args.next().and_then(|v| v.parse().ok()),
             "--passes" => cli.passes = true,
-            // Read by `solari.rs` and `wet.rs` from the command line themselves.
-            "--solari" | "--restir" | "--no-taa" | "--wet-view" => {}
+            // Read by `solari.rs`, `wet.rs` and `grit.rs` from the command line themselves.
+            "--solari" | "--restir" | "--no-taa" | "--wet-view" | "--grit-view" => {}
             "--tour" => {
                 args.next();
             }
@@ -521,7 +522,7 @@ fn main() {
     .add_plugins(caustics::CausticsPlugin)
     .add_plugins(rain::RainPlugin)
     .add_plugins(walk::WalkPlugin)
-    .add_plugins((wet::WetPlugin, wade::WadePlugin))
+    .add_plugins((wet::WetPlugin, wade::WadePlugin, grit::GritPlugin))
     .add_plugins(body::BodyPlugin)
     .add_plugins(cloth::ClothPlugin)
     .add_plugins(wind::WindPlugin)

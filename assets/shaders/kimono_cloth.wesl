@@ -18,7 +18,16 @@
 //   model behind Twomey et al.'s measurements) leaves white at 0.81 of its brightness and
 //   cannot show skin, so the layer model replaces it. Wet cloth also passes more light from
 //   behind and loses its sheen.
-// * Blood and grit, from their maps over the same atlas (phases 4 and 5).
+// * Grit (phase 4, `src/grit.rs` paints the map): the map's red channel is the share of a
+//   full coat of sand on each 4 mm texel. We draw it as 2 mm grains (a wet capillary bridge
+//   holds about 2 pi gamma r = 4.5e-4 N, four times a 2 mm granite grain's weight of
+//   1.1e-4 N), each there or not by a hash against that share, so a light dusting reads as
+//   scattered grains and a full coat as sand; past a pixel's reach the grains fade to their mean. Grains sit on the cloth, over
+//   the wet look: rough, with no sheen, no light through them, and darker while wet (wet sand
+//   reads about 0.6 as bright). Each grain takes its own shade, as the granite's do: most
+//   between 0.6 and 1.4 of the mean, and one in eight a dark mica fleck, so a coat on wet gray
+//   cotton reads as grains rather than as a darker patch.
+// * Blood, from its map over the same atlas (phase 6).
 //
 // The maps share the pattern's UV atlas (`kimono.rs`): every panel is its own rectangle, so a
 // texel never straddles two panels.
@@ -41,8 +50,10 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(106) var grit_map: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(107) var grit_samp: sampler;
 
-// Dry dust and sand ground into cotton: a pale warm gray.
-const GRIT: vec3<f32> = vec3(0.42, 0.38, 0.31);
+// The garden's crushed granite (linear): the mean of its color texture, measured.
+const GRIT: vec3<f32> = vec3(0.30, 0.28, 0.24);
+// Grains per texel side: 2 mm grains on the 4 mm texels.
+const GRAINS: f32 = 2.0;
 // Light skin seen through wet white cotton (linear): the body's skin, a little cooled.
 const SKIN: vec3<f32> = vec3(0.62, 0.42, 0.33);
 // Scattering left when water replaces air between the fibers: the squared index contrast.
@@ -53,6 +64,13 @@ const SHADE: f32 = 0.3;
 const WET_GLOW: f32 = 0.2;
 
 // Wet cloth of dry albedo `a` over a backing of albedo `b` (the layer model above).
+// A hash of a grain's cell, 0 to 1.
+fn grain_hash(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2(0.1031, 0.1030));
+    let r = q + dot(q, q.yx + 33.33);
+    return fract((r.x + r.y) * r.x);
+}
+
 fn wet_albedo(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
     let sl = a / max(1.0 - a, vec3(0.02)) * MATCH;
     let r = sl / (1.0 + sl);
@@ -72,27 +90,42 @@ fn fragment(
     let wet = smoothstep(0.0, 0.8, wmap.r);
     let skin = wmap.g;
     let red = textureSample(blood_map, blood_samp, in.uv).r;
-    let grit = textureSample(grit_map, grit_samp, in.uv).r;
+    let gmap = textureSample(grit_map, grit_samp, in.uv);
+    // Grains: each 2 mm cell holds one when its hash is under the coat's share.
+    let share = clamp(gmap.r * cloth.w, 0.0, 1.0);
+    let cells = in.uv * vec2<f32>(textureDimensions(grit_map)) * GRAINS;
+    let h = grain_hash(floor(cells));
+    let fine = 1.0 - smoothstep(0.5, 1.5, length(fwidth(cells)));
+    let grit = mix(share, smoothstep(h - 0.08, h + 0.08, share * 1.15), fine) * step(0.002, share);
+    let h2 = grain_hash(floor(cells) + vec2(17.0, 59.0));
+    let shade = mix(1.0, select(0.6 + 0.8 * h2, 0.15, h2 < 0.125), fine);
 
     var col = pbr_input.material.base_color.rgb;
-    col = mix(col, GRIT, clamp(grit * cloth.w, 0.0, 1.0));
     col = mix(col, blood.rgb, clamp(red, 0.0, 1.0));
     // Wet cotton: a gray veil over the robe's shade, or over the skin where it lies on it.
     let behind = mix(col * SHADE, SKIN, clamp(cloth.z * skin, 0.0, 1.0));
     col = mix(col, wet_albedo(col, behind), clamp(cloth.y * wet, 0.0, 1.0));
+    // Sand over the cloth, darker while wet.
+    col = mix(col, GRIT * shade * (1.0 - 0.4 * wet), grit);
     if wmap.b > 0.5 {
         // `--wet-view`: white dry, blue capillary water, red free water.
         col = mix(vec3(0.8), vec3(0.05, 0.2, 0.9), smoothstep(0.0, 0.8, wmap.r));
         col = mix(col, vec3(0.9, 0.1, 0.05), smoothstep(0.8, 1.0, wmap.r));
     }
-    // Sheen toward the silhouette; water flattens the fibers, so wet cloth loses it.
+    if gmap.b > 0.5 {
+        // `--grit-view`: the coat's share in orange over white.
+        col = mix(vec3(0.8), vec3(1.0, 0.35, 0.0), share);
+    }
+    // Sheen toward the silhouette; water flattens the fibers, so wet cloth loses it, and grains
+    // cover it.
     let nv = clamp(dot(normalize(pbr_input.N), normalize(pbr_input.V)), 0.0, 1.0);
-    col *= 1.0 + cloth.x * pow(1.0 - nv, 4.0) * (1.0 - wet);
+    col *= 1.0 + cloth.x * pow(1.0 - nv, 4.0) * (1.0 - wet) * (1.0 - grit);
     pbr_input.material.base_color = vec4(col, pbr_input.material.base_color.a);
     pbr_input.material.diffuse_transmission = clamp(
-        pbr_input.material.diffuse_transmission + WET_GLOW * wet, 0.0, 1.0);
-    // Wet cloth is a little glossier.
+        pbr_input.material.diffuse_transmission + WET_GLOW * wet, 0.0, 1.0) * (1.0 - grit);
+    // Wet cloth is a little glossier; grains are rough.
     pbr_input.material.perceptual_roughness = mix(pbr_input.material.perceptual_roughness, 0.55, wet);
+    pbr_input.material.perceptual_roughness = mix(pbr_input.material.perceptual_roughness, 0.95, grit);
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr_input);

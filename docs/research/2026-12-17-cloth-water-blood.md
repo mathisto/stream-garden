@@ -553,3 +553,66 @@ free edges) and read `Wetness::s` for how well grains stick; the soles' wetness 
 foot in `wade::Wading`, from the depth at each footfall and a drying clock. For phase 6, blood can ride the same
 fluxes: carry a stain amount per texel, move it with the water's face, link and drip fluxes, and give it its own
 slower spread and the ledger's checks.
+
+**2026-12-17, phase 4 (sand).** `src/grit.rs` moves sand between the dry garden's gravel (`gravel::Field`), the
+robe, the zori, the river and the ground beside the garden, and books each transfer in a ledger. The robe's coat is a
+bulk volume of sand per texel of phase 3's atlas, on the same `wet::Sheet`. A texel holds up to `GRIT_MAX`, a layer
+0.2 mm thick, times its stickiness, which rises with saturation and reaches 1 at `wet::S_BOUND` (0.45), where
+capillary water reaches the surface. Cloth within `CONTACT` (1 cm) of the sand takes it up within half a second. A
+wet zori flicks sand up at each step on the garden (`KICK`, 4 cm3 from a soaked sole), spread over the wet cloth
+within 30 cm of the foot, weighted to the lowest few centimeters and to the cloth behind the foot; only what a texel
+has room for leaves the gravel, so the bed loses what the robe gains. Sand a drying texel no longer holds falls
+within 1.5 s onto what lies under it: the gravel, the river (booked as rinsed) or the ground beside the garden.
+Under water it rinses off within 2 s. Each sole keeps its wetness in `wade::Wading`: a footfall in water deeper than
+2 cm over the sole soaks it, a foot standing in water keeps it soaked, it dries over 5.5 hours (the DTIC report's
+cotton duck, for the tabi), and each damp print takes a tenth of its water. A step on the garden fills 60% of the
+room left on the sole, up to 3 cm3 when soaked; a step sheds what a drier sole no longer holds, and a step into
+water rinses it. A wet sole leaves a damp print on gravel, stone and wood: an alpha-blended oval in the zori's
+outline that follows the ground, darkens it by up to 45% and adds a glossy film, and dries over 300 s. Soles and
+prints dry on the game's clock times `--dry-scale`; `--wet-lapse` speeds only the cloth's wicking. The kimono's
+shader draws the coat as 2 mm grains, each there or not by a hash against the coat's share, each with its own shade
+and one in eight a dark fleck, darker when wet, rough, without sheen and passing no light. We chose 2 mm because a
+wet capillary bridge on a grain of radius r holds about 2 pi gamma r, 4.5e-4 N at r = 1 mm, four times that grain's
+weight in granite; in our trial shots 1 mm grains on the 4 mm texels barely showed on the wet hem from 1 m. The
+zori and the tabi take sand and wetness as vertex colors per foot. `--grit-view` paints the coat orange over white,
+and `RILL_GRIT=0` turns the module off. Every amount above is an estimate (we found no measurement of sand picked up
+per contact) and lives in one named constant.
+
+The tests: through two seconds of contact, three kicks, three steps and a minute of drying, with sand landing on the
+gravel, on a stone, beside the garden and in water, the gravel's volume plus the sand on the cloth and the soles,
+beside the garden and rinsed stays within 4.7e-10 m3 of the start: 5.8e-5 of the 8.05 cm3 moved and 6.5e-9 of the
+gravel, against a stated tolerance of 1e-3 of what moved. That gap is the gravel's f32 heights rounding each deposit;
+the ledger books the rounding apart and balances to 1e-12 m3. Wet cloth keeps its whole coat for a minute; at
+saturation 0.3 it holds 0.667 of it, its stickiness; dry, it holds none, and all of it lands back on the gravel.
+Ten seconds under water leave 0.7% of the coat. On the dressed robe, four kicks with the skirt wet to 30 cm leave
+1,770 texels past half a coat, all of them below 12 cm.
+
+In the game (`.scratch/cloth/phase4/tools/shots.sh`) the walker wades the stream for 8 s, crosses the stepping
+stones and walks along the gravel. The lowest cloth stays 1.0 to 2.2 cm over the sand, above `CONTACT`, so the
+hem's sand all comes from kicks: 9.0 to 10.7 cm3 on 12,200 to 12,600 texels, 2,200 to 2,700 of them past half a
+coat, which show as dark grains along the bottom of the hem and up the back of the skirt. Each soaked sole holds
+2.52 cm3. With `--dry-scale 10` the hem dries and its sand falls within 23 s: 4.24 cm3 back on the gravel and 0.04
+cm3 beside it, while the soles, which dry over 33 minutes at that scale, keep theirs. Walking back into the stream
+rinses 15.81 of the 15.83 cm3 picked up. Through every run the gravel plus the sand stays within 1e-6 to 3e-5 of
+what moved. On the gravel the damp prints show as a darker, glossier oval inside the pressed print. On a stepping
+stone a print lies on the stone's tilted, domed top (blue in `--grit-view`), but on the dark lichened stone in shade
+it does not read.
+
+Cost, on the main thread, as means over 600 frames in the shots: the soles 0.007 to 0.011 ms a frame, the coat 0.020
+to 0.067 ms a frame (it updates every 0.1 s, so about 0.2 ms an update; the longest update in a run took 0.2 to 1.2
+ms, and 4.0 ms in one run), the prints and the feet 0.004 to 0.006 ms. Three `--bench 4 --passes` runs each way
+after the walk, alternated with `RILL_GRIT=0`, read frame times of 27.5, 27.1 and 29.9 ms against 28.3, 27.5 and
+33.7 ms, the main opaque pass 1.04, 1.00 and 0.97 ms against 1.08, 1.01 and 1.02 ms, and the transparent pass, where
+the prints draw, 0.37, 0.33 and 0.33 ms against 0.33 ms in each run. The differences sit inside the runs' spread, on
+a machine other lanes shared.
+
+Shots and the contact sheet are in `.scratch/cloth/phase4/`; the tools there take them again. Weak points: the hem
+never touches the sand while walking, so contact pick-up only works when cloth drags or the walker kneels; the kick
+model spreads sand by distance and height alone, with no trajectories, so it can land sand on cloth the foot could
+not reach through the skirt; a damp print on sunlit gravel reads mainly as a gloss, and on the raked furrows its
+darkening is lost in the furrows' shadows; the prints are 25 by 11 meshes, 40 at most, that drape over the ground
+and do not take the gravel's later rakes or footprints; the soles hold their sand until a step into water while
+they stay wet for hours; and runs with the same flags differ in the skirt's drape, so shots of the normal and
+false-color views come from different runs. For phase 6, blood can follow the same pattern: a per-texel amount on
+`wet::Sheet`, `TexelsOf` from particle to texels, `Below` and `land` for drops falling onto water, gravel or ground,
+a ledger with its own test, and a channel of the kimono's map that the shader reads.
