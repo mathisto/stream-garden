@@ -20,7 +20,8 @@ from them by a script in `tools/` and committed under `assets/`. The rocks, text
 Texturelabs' "Fabric 122" (<https://texturelabs.org/textures/fabric_122/>) was also considered. Its terms
 (<https://texturelabs.org/terms/>) allow use in a game sold as a game, but forbid redistributing the texture, shipping it
 where a player could extract it, and using it to assist AI image generation, so it would need packed assets. We prefer
-the CC0 sets above.
+the CC0 sets above. The owner fetched the large JPG (4240x2828) on 2026-12-17 for comparison; it is in
+`downloads/texturelabs-fabric_122/` with its terms in `LICENSE.txt`, and nothing made from it is committed.
 
 ## Why MakeHuman over Quaternius
 
