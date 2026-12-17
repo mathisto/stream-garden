@@ -401,3 +401,15 @@ with `RILL_CLOTH=0`; the shadow pass read 3.55 ms against 3.26 ms and the opaque
 robe's side seam stays where the dress pose (arms level) put it while the arm hangs; in a brisk stride the front
 overlap can fold between the legs and the back leg can come out under the back hem; the collar rumples, and a
 little skin shows at its edge; seated, the overlap parts over the shins.
+
+**2026-12-17, phase 5 (the blood river).** Built in a lane beside phases 1 and 2; the details are in
+`2026-12-17-blood-river.md`. The river carries a blood fraction on the CPU and the GPU in flux form with Zalesak's limiter, since a semi-Lagrangian
+MacCormack step lost 5.7e-3 of the blood in a closed basin against 4.8e-7 for the flux form.
+`--gpu-check` agrees on the fraction to 1.9e-7 with the same blood volume. A separate 128 by 128 grid
+covers the pond, which is not joined to the river. Both shaders color the water with hemoglobin's
+spectrum (8 merged bands) and the red cells' scattering. Day and dusk read red; at night the water
+reads dark red where a lantern reaches it and near black in the unlit channel, under the night
+grade's rod vision. On the GPU the blood passes take 0.045 ms a substep (0.18 ms at `--bench 4`,
+0.09 ms in play) and the shading no measurable time. Phase 6 bleeds into the water through
+`blood::BloodSources::bleed` and `pour`. The night shots are a partial pass: making the unlit
+channel read red would need an exception in the night grade or light that never reaches the water.

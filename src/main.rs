@@ -32,6 +32,7 @@ mod audit;
 mod backdrop;
 mod bed;
 mod body;
+mod blood;
 mod caustics;
 mod chime;
 mod cloth;
@@ -217,6 +218,8 @@ struct Cli {
     leaves: Option<audio::LeafStyle>,
     /// Start in this season: `--season spring|autumn|winter` (`seasons.rs`).
     season: Option<seasons::Season>,
+    /// `--blood-river F`: the blood fraction of the water entering upstream (`blood.rs`).
+    blood_river: Option<f32>,
     /// `--fixed-step`: every frame advances the clocks by exactly 1/60 s, whatever the real frame
     /// rate, so a shot taken at a few frames a second sees what 60 fps shows (TAA's history and
     /// the shaders' `globals.time` included). Ignored under `--bench`, which times real frames.
@@ -316,6 +319,11 @@ fn parse_cli() -> Cli {
             "--rain" => cli.rain = args.next().and_then(|v| v.parse().ok()),
             "--evening" => cli.evening = true,
             "--fixed-step" => cli.fixed_step = true,
+            "--blood-river" => cli.blood_river = args.next().and_then(|v| v.parse().ok()),
+            // Read by `blood.rs` from the command line itself.
+            "--bleed" | "--bleed-pond" | "--pour" => {
+                args.next();
+            }
             "--bench" => cli.bench = args.next().and_then(|v| v.parse().ok()),
             "--tonemap" => cli.tonemap = args.next(),
             "--no-mirror" => cli.no_mirror = true,
@@ -368,6 +376,11 @@ fn parse_cli() -> Cli {
     cli
 }
 
+/// The inflow's blood fraction under `--gpu-check`: `--blood-river`, or a red 2e-3.
+fn gpu_check_blood(cli: &Cli) -> f32 {
+    cli.blood_river.unwrap_or(2e-3).clamp(0.0, 1.0)
+}
+
 /// Threads for the water solver. Each parallel pass pays a wake-up; past about four threads on
 /// this machine that costs more than it saves (measured: 1 thread 5.6 ms/step, 4 threads 3.8,
 /// 12 threads 8.2).
@@ -408,6 +421,11 @@ fn main() {
         // A spring on the meadow 0.3 m from the side edge, so the check covers the spring inflow
         // and water leaving through an open edge.
         sim.source = edit::source_field(&sim, &[Vec2::new(6.0, bed.width() - 0.3)], 0.05, 0.3);
+        // Blood: a red inflow (the Settings below carry it into the GPU's parameters), and a
+        // wound bleeding 0.2 L/s into the channel at 2.4 m.
+        sim.blood_inflow = gpu_check_blood(&cli);
+        let at = Vec2::new(2.4, Bed::shape().center_z(2.4));
+        sim.blood_source = blood::river_field(&sim, &[(at, 0.2)]);
     }
     if cli.stats {
         print_stats(&bed, &lib, &rocks, sim, t0);
@@ -493,6 +511,7 @@ fn main() {
     ))
     .add_plugins(MaterialPlugin::<gravel::GravelMaterial>::default())
     .add_plugins(MaterialPlugin::<clouds::SkyMotionMaterial>::default())
+    .add_plugins(blood::BloodPlugin)
     .add_plugins(koi::KoiPlugin)
     .add_plugins(koi_mesh::KoiLookPlugin)
     .add_plugins(ripple::RipplePlugin)
@@ -542,6 +561,11 @@ fn main() {
         season: cli.season.unwrap_or_default(),
         relief: !cli.no_relief,
         relief_gain: cli.relief_gain.unwrap_or(1.0).clamp(0.0, 4.0),
+        blood_river: if cli.gpu_check {
+            gpu_check_blood(&cli)
+        } else {
+            cli.blood_river.unwrap_or(0.0).clamp(0.0, 1.0)
+        },
         ..default()
     })
     .init_resource::<relief::Relief>()
@@ -690,7 +714,7 @@ fn print_stats(bed: &Bed, lib: &RockLibrary, rocks: &[Rock], mut sim: Sim, t0: I
         t.elapsed().as_secs_f32() * 1000.0 / 120.0
     );
     println!(
-        "per pass (advect, height, velocity, foam) ms: {:?}",
+        "per pass (advect, height, velocity, foam, blood) ms: {:?}",
         sim.profile(SUB_DT, 120)
     );
 }
@@ -1523,14 +1547,33 @@ fn compare(cpu: &Sim, gpu: &Sim) -> String {
         }
         format!("max {:.2e} rms {:.2e}", max, (sq / a.len() as f64).sqrt())
     };
+    let blood = |s: &Sim| {
+        s.blood
+            .iter()
+            .zip(&s.h)
+            .map(|(c, h)| (*c * *h) as f64)
+            .sum::<f64>()
+            * (s.dx * s.dx) as f64
+    };
+    let l = cpu.blood_ledger;
+    let gained = l.inflow + l.sources - l.outflow;
+    let moved = l.inflow + l.sources;
     format!(
-        "  h    {}\n  u    {}\n  w    {}\n  foam {}\n  volume cpu {:.4} gpu {:.4} m3",
+        "  h    {}\n  u    {}\n  w    {}\n  foam {}\n  blood {} (fraction; peak cpu {:.2e})\n  volume cpu {:.4} gpu {:.4} m3\n  blood cpu {:.4e} gpu {:.4e} m3; in {:.4e} sources {:.4e} out {:.4e}; cpu unaccounted {:.2e} of what entered",
         diff(&cpu.h, &gpu.h),
         diff(&cpu.u, &gpu.u),
         diff(&cpu.w, &gpu.w),
         diff(&cpu.foam, &gpu.foam),
+        diff(&cpu.blood, &gpu.blood),
+        cpu.blood.iter().cloned().fold(0.0, f32::max),
         cpu.volume(),
         gpu.volume(),
+        blood(cpu),
+        blood(gpu),
+        l.inflow,
+        l.sources,
+        l.outflow,
+        (blood(cpu) - gained) / moved.max(1e-12),
     )
 }
 

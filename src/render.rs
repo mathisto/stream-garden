@@ -34,6 +34,10 @@ pub struct WaterExt {
     /// Surface height per cell, written by the GPU solver; read with textureLoad in the vertex shader.
     #[texture(105, sample_type = "float", filterable = false, visibility(vertex))]
     pub surface: Handle<Image>,
+    /// The blood fraction times 1000 per cell, written by the GPU solver (`blood.rs`).
+    #[texture(106)]
+    #[sampler(107)]
+    pub blood: Handle<Image>,
     /// Whether the river is drawn steady: without the camera's TAA jitter, and with Bevy's
     /// transmission blur turned the same way every frame. `river_mv.rs` sets it while the river
     /// is reactive under TAA, where TAA shows each new frame of the water whole and averages
@@ -72,7 +76,7 @@ impl MaterialExtension for WaterExt {
     }
 
     fn fragment_shader() -> ShaderRef {
-        "shaders/water_water_rivermv_dlss.wesl".into()
+        "shaders/water_bloodriver.wesl".into()
     }
 
     /// A steady river projects without the jitter (`RIVER_STEADY` in the vertex shader) and
@@ -1240,6 +1244,7 @@ pub fn spawn_water(
         extension: WaterExt {
             flow: gpu.flow.clone(),
             surface: gpu.surface.clone(),
+            blood: gpu.blood.clone(),
             detail,
             steady: false,
             params: WaterParams {

@@ -47,6 +47,13 @@ pub struct PondExt {
     pub optics: PondOptics,
     #[uniform(104)]
     pub ripples: PondRipples,
+    /// The pond's blood fraction times 1000 (`blood.rs`, `PondBlood`): R32Float, filtered by
+    /// the shader itself.
+    #[texture(105, sample_type = "float", filterable = false)]
+    pub blood: Handle<Image>,
+    /// x, z of the blood grid's corner and 1 / its width and depth (m).
+    #[uniform(106)]
+    pub blood_area: Vec4,
 }
 
 /// How the water bends and dims what lies under it.
@@ -84,7 +91,7 @@ impl Default for PondOptics {
 
 impl MaterialExtension for PondExt {
     fn fragment_shader() -> ShaderRef {
-        "shaders/pond_dlss.wesl".into()
+        "shaders/pond_bloodriver.wesl".into()
     }
 }
 
@@ -271,11 +278,12 @@ pub fn follow_mirror(
 pub fn mirror_pond(
     mut commands: Commands,
     image: Option<Res<MirrorImage>>,
+    blood: Option<Res<crate::blood::PondBlood>>,
     std_mats: Res<Assets<StandardMaterial>>,
     mut pond_mats: ResMut<Assets<PondMaterial>>,
     found: Query<(Entity, &MeshMaterial3d<StandardMaterial>), With<PondSurface>>,
 ) {
-    let Some(image) = image else {
+    let (Some(image), Some(blood)) = (image, blood) else {
         return;
     };
     for (e, mat) in &found {
@@ -293,6 +301,8 @@ pub fn mirror_pond(
                 sky: Vec4::ONE,
                 optics: PondOptics::default(),
                 ripples: PondRipples::default(),
+                blood: blood.image.clone(),
+                blood_area: blood.area(),
             },
         });
         commands

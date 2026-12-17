@@ -103,6 +103,8 @@ pub struct Settings {
     pub relief_gain: f32,
     /// How the main camera smooths edges (`aa.rs`).
     pub aa: crate::aa::AntiAlias,
+    /// Blood fraction of the water entering upstream (`blood.rs`): 0 clear, 2e-3 a red stream.
+    pub blood_river: f32,
 }
 
 /// How long the evening takes to fall when it is left to fall by itself.
@@ -139,6 +141,7 @@ impl Default for Settings {
             clarity: 0.9,
             gloss: 0.8,
             tint: [0.42, 0.55, 0.42],
+            blood_river: 0.0,
         }
     }
 }
@@ -162,6 +165,7 @@ pub fn apply_settings(
     };
     river.sim.manning_n = s.manning_n;
     river.sim.foam_params = s.foam;
+    river.sim.blood_inflow = s.blood_river;
     gpu.params = SweParams::new(&river.sim, SUB_DT);
     for handle in &water {
         let Some(mut m) = mats.get_mut(&handle.0) else {
@@ -352,6 +356,18 @@ pub fn panel(
                             "",
                         );
                         slider(ui, "Time scale", "Simulated seconds per real second.", &mut s.time_scale, 0.0..=4.0, "x");
+                        // In parts per thousand, so the slider's two decimals reach a pink 0.3.
+                        let mut per_mille = s.blood_river * 1000.0;
+                        if slider(
+                            ui,
+                            "Blood river",
+                            "Blood in the water entering upstream, in parts per thousand. About 0.3 draws pink threads; 2 turns the stream red.",
+                            &mut per_mille,
+                            0.0..=5.0,
+                            " \u{2030}",
+                        ) {
+                            s.blood_river = per_mille / 1000.0;
+                        }
                     });
                     ui.label(format!("Entering upstream: {:.0} L/s", inflow_rate(river) * 1000.0));
                     ui.checkbox(&mut paused, "Pause water (P)");

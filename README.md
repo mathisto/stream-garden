@@ -60,7 +60,10 @@ it, and `cargo run --release -- --sound` starts it with sound on.
 The panel on the right sets the brush, the river (inflow depth and speed, bed roughness, time
 scale), the foam and the look of the surface (ripple strength, size and cycle, calm-water
 ripples, foam brightness, whitewater on steep drops, clarity, gloss, tint). Every slider moves the live river, and each
-has a hover note saying what it controls.
+has a hover note saying what it controls. The "Blood river" slider (off by default) sets the share of
+blood in the water entering upstream, in parts per thousand: about 0.3 draws pink threads, 2 turns the
+stream red; the river carries it, mixes it and washes it out (`src/blood.rs`,
+`docs/research/2026-12-17-blood-river.md`).
 
 ## The garden
 
@@ -208,6 +211,10 @@ cargo run --release -- --cam 7 --season winter --shot shots/snow.png  # the yuki
 RILL_TOUR=stops.txt cargo run --release -- --shot unused.png --after 100000  # many shots in one run (`src/tour.rs`)
 cargo run --release -- --cam 6 --night 1 --photo 2 --lens 85 --shot shots/f2.png  # photo mode at 85 mm f/2
 cargo run --release -- --cam 12 --night 1          # the moon-viewing seat: the moon in the sky and in the pond
+cargo run --release -- --cam 1 --blood-river 2e-3 --fixed-step --after 600 --shot shots/blood.png  # blood fraction of the inflow (0.0003 pink, 0.002 red)
+cargo run --release -- --cam 3 --bleed 8,3.6,0.05  # a wound bleeding 0.05 L/s into the water at x, z
+cargo run --release -- --cam 6 --bleed-pond 0.03   # 0.03 L/s bleeding into the pond's middle
+cargo run --release -- --cam 3 --pour 8,3.6,2      # 2 L poured in at once
 cargo run --release -- --view 5.6,4.0,10.9,5.8,3.8,9.0 --shot shots/pond.png  # eye, then target
 cargo run --release -- --cam 4 --tonemap aces --shot shots/aces.png  # neutral (default), aces, tony, agx, filmic
 cargo run --release -- --cam 2 --drop 11,3.63,0.5 --after 400 --shot shots/drop.png
@@ -230,7 +237,10 @@ The CPU solver ran at 28 to 42 fps.
 | `src/rocks.rs` | Rock library from glTF, pressing rocks into the bed, seeded layout |
 | `src/sim.rs` | Reference shallow-water solver on the CPU, foam, flow statistics |
 | `src/gpu.rs` | GPU solver buffers, render-graph passes, state read-back |
-| `assets/shaders/swe.wgsl` | The solver passes as compute shaders, one per `sim.rs` stage |
+| `assets/shaders/swe.wgsl` | The solver passes as compute shaders, one per `sim.rs` stage; `swe_bloodriver.wgsl` is the same with the blood channel (three passes: face fluxes, low-order update, limited update) and the blood texture, and is the one `gpu.rs` runs |
+| `src/blood.rs` | Blood in the water: the sources (`BloodSources::bleed`, `pour`), the `--bleed`, `--bleed-pond` and `--pour` flags, the pond's own blood grid with its slow circulation, and the optical constants |
+| `assets/shaders/water_bloodriver.wesl`, `pond_bloodriver.wesl` | The river's and the pond's shaders as they now run: `water_water_rivermv_dlss.wesl` and `pond_dlss.wesl` with hemoglobin's absorption over the light's path and the red cells' scattering (hemoglobin's spectrum in 8 merged bands); water without blood renders as before |
+| `tools/blood_bands.py` | Prints the spectral band table `blood.rs` holds, from Prahl's hemoglobin spectrum and the CIE 1931 observer, and its merge into the 8 bands the blood shaders sum |
 | `assets/shaders/water_vertex.wesl` | Lifts the water mesh to the solved surface |
 | `assets/shaders/water_vertex_margin.wesl` | The same, and with `RIVER_STEADY` (`WaterExt::steady`, set while the river is reactive under TAA) it projects without TAA's jitter; `RILL_RIVER_STEADY=0` turns that off (`docs/research/2026-12-16-margin.md`) |
 | `src/render.rs` | Ground, rocks, water mesh and material, the ripple and foam map, wet and mossy stone (`assets/shaders/rock.wesl`) |
@@ -293,7 +303,7 @@ The CPU solver ran at 28 to 42 fps.
 | `src/koi_rig.rs` | Each koi's spine: eight joints the swimming bends, and the weights that tie the body to them |
 | `src/koi_mesh.rs` | The koi's bodies, fins and eyes, and each fish's painted pattern (`assets/shaders/koi.wesl`, `koi_prepass.wesl`: scales, mucus sheen, fins the sun shines through) |
 | `src/ripple.rs` | Rings on the pond from pebbles and kissing koi, their echoes off the rim, and the wakes of koi near the surface, handed to the water's shader |
-| `src/reflect.rs` | The pond's reflection: a mirror camera and the water's material (`assets/shaders/pond.wesl`) |
+| `src/reflect.rs` | The pond's reflection: a mirror camera and the water's material (`assets/shaders/pond.wesl`; now `pond_bloodriver.wesl`, which also reads the pond's blood grid) |
 | `src/relief.rs` | Relief mapping on the near trees' bark and the azumaya's thatch, from measured height maps; the panel's Surface relief box and `--no-relief`, `--relief-gain` |
 | `src/needles.rs` | The garden pine's needles and the karikomi's leaves and flowers: mip chains for their atlases that keep the alpha coverage and the normal maps' length, so tufts and leaf cards hold their body at a distance, and the light a backlit pad, leaf or petal lets through |
 | `src/shishi.rs` | The shishi-odoshi: steps its simulation by the pond's clock, draws the pool in the bore, the jet, the pour and the splashes, rings the pond and plays the stream, dump, drip and knock sounds |

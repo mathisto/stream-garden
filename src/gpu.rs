@@ -4,7 +4,8 @@
 //! render graph before the camera draws. The main world asks for substeps by adding to
 //! [`GpuWater::steps`]; the render world takes them at extraction, so each substep runs exactly
 //! once. After the substeps, the `pack` pass writes two textures the water material reads:
-//! surface heights for the vertex shader and flow (u, w, foam, depth) for the fragment shader.
+//! surface heights for the vertex shader and flow (u, w, foam, depth) for the fragment shader,
+//! and a third, the blood fraction (`blood.rs`), which the solver carries as one more channel.
 //! The CPU solver in `sim.rs` stays as the reference; the host reads the state back a few times
 //! a second for sound, the HUD and `--gpu-check`.
 
@@ -25,6 +26,7 @@ use bevy::{
             },
             *,
         },
+        diagnostic::RecordDiagnostics,
         renderer::{RenderContext, RenderDevice, RenderGraph, RenderQueue},
         storage::{GpuShaderBuffer, ShaderBuffer},
         texture::GpuImage,
@@ -34,8 +36,8 @@ use bevy::{
 
 use crate::sim::Sim;
 
-const SHADER: &str = "shaders/swe.wgsl";
-const PASSES: [&str; 7] = [
+const SHADER: &str = "shaders/swe_bloodriver.wgsl";
+const PASSES: [&str; 10] = [
     "advect",
     "flux",
     "scale_outflow",
@@ -43,6 +45,9 @@ const PASSES: [&str; 7] = [
     "velocity",
     "foam",
     "pack",
+    "blood_face",
+    "blood_low",
+    "blood_apply",
 ];
 const WORKGROUP: u32 = 8;
 /// Most substeps run in one frame; more stay queued for the next.
@@ -77,14 +82,19 @@ impl Layout {
     pub fn o_meta(&self) -> usize {
         2 * self.ncell() + self.nu() + self.nw()
     }
-    pub fn state_len(&self) -> usize {
+    /// The blood fraction, after the meta words so the older offsets stay put.
+    pub fn o_c(&self) -> usize {
         self.o_meta() + 4
+    }
+    pub fn state_len(&self) -> usize {
+        self.o_c() + self.ncell()
     }
     fn s_f(&self) -> usize {
         self.nu() + self.nw()
     }
+    /// The water's scratch, then the blood's: two pairs of face fluxes and five values a cell.
     fn scratch_len(&self) -> usize {
-        2 * self.nu() + 2 * self.nw() + 2 * self.ncell()
+        4 * self.nu() + 4 * self.nw() + 7 * self.ncell()
     }
 }
 
@@ -108,7 +118,7 @@ impl SweParams {
                 f.converge_gain,
                 sim.manning_n,
                 if sim.open_sides { 1.0 } else { 0.0 },
-                0.0,
+                sim.blood_inflow,
             ),
         }
     }
@@ -128,6 +138,11 @@ pub struct GpuWater {
     pub surface: Handle<Image>,
     /// Rgba16Float u, w, foam, depth per cell, for the fragment shader and sound.
     pub flow: Handle<Image>,
+    /// Whole blood added per cell (m/s of depth); replaced whenever the blood sources change
+    /// (`blood.rs`).
+    pub blood_source: Handle<ShaderBuffer>,
+    /// Rgba16Float with the blood fraction times 1000 in r, per cell, for the water's shader.
+    pub blood: Handle<Image>,
     /// Substeps requested since the last extraction.
     pub steps: u32,
 }
@@ -148,6 +163,11 @@ pub fn bed_buffer(bed: &[f32], ground: &[f32]) -> ShaderBuffer {
 /// The spring inflow field as a buffer, replaced the same way as the bed.
 pub fn source_buffer(source: &[f32]) -> ShaderBuffer {
     buffer("swe source", source.to_vec())
+}
+
+/// The blood source field as a buffer, replaced the same way as the springs.
+pub fn blood_source_buffer(source: &[f32]) -> ShaderBuffer {
+    buffer("swe blood source", source.to_vec())
 }
 
 fn storage_image(nx: usize, nz: usize, format: TextureFormat) -> Image {
@@ -177,6 +197,7 @@ pub fn pack_state(sim: &Sim) -> Vec<f32> {
     v.extend_from_slice(&sim.w);
     v.extend_from_slice(&sim.foam);
     v.extend_from_slice(&[0.0; 4]);
+    v.extend_from_slice(&sim.blood);
     v
 }
 
@@ -193,6 +214,7 @@ pub fn unpack_state(sim: &mut Sim, data: &[f32]) -> u64 {
     sim.u.copy_from_slice(&data[l.o_u()..l.o_w()]);
     sim.w.copy_from_slice(&data[l.o_w()..l.o_f()]);
     sim.foam.copy_from_slice(&data[l.o_f()..l.o_meta()]);
+    sim.blood.copy_from_slice(&data[l.o_c()..l.state_len()]);
     data[l.o_meta()] as u64
 }
 
@@ -210,6 +232,8 @@ impl GpuWater {
         };
         let mut flow = storage_image(sim.nx, sim.nz, TextureFormat::Rgba16Float);
         flow.sampler = ImageSampler::linear();
+        let mut blood = storage_image(sim.nx, sim.nz, TextureFormat::Rgba16Float);
+        blood.sampler = ImageSampler::linear();
         Self {
             layout,
             params: SweParams::new(sim, dt),
@@ -219,6 +243,8 @@ impl GpuWater {
             source: buffers.add(source_buffer(&sim.source)),
             surface: images.add(storage_image(sim.nx, sim.nz, TextureFormat::R32Float)),
             flow: images.add(flow),
+            blood_source: buffers.add(blood_source_buffer(&sim.blood_source)),
+            blood: images.add(blood),
             steps: 0,
         }
     }
@@ -271,6 +297,8 @@ fn init_pipelines(mut commands: Commands, assets: Res<AssetServer>, cache: Res<P
                 storage_buffer_sized(false, NonZeroU64::new(4)),
                 storage_buffer_sized(false, NonZeroU64::new(4)),
                 texture_storage_2d(TextureFormat::R32Float, StorageTextureAccess::WriteOnly),
+                texture_storage_2d(TextureFormat::Rgba16Float, StorageTextureAccess::WriteOnly),
+                storage_buffer_read_only_sized(false, NonZeroU64::new(4)),
                 texture_storage_2d(TextureFormat::Rgba16Float, StorageTextureAccess::WriteOnly),
                 storage_buffer_read_only_sized(false, NonZeroU64::new(4)),
             ),
@@ -338,6 +366,12 @@ fn prepare(
     ) else {
         return;
     };
+    let (Some(blood_source), Some(blood)) = (
+        buffers.get(&water.blood_source),
+        images.get(&water.blood),
+    ) else {
+        return;
+    };
     let mut uniform = UniformBuffer::from(water.params);
     uniform.write_buffer(&device, &queue);
     run.bind_group = Some(device.create_bind_group(
@@ -351,6 +385,8 @@ fn prepare(
             &surface.texture_view,
             &flow.texture_view,
             source.buffer.as_entire_buffer_binding(),
+            &blood.texture_view,
+            blood_source.buffer.as_entire_buffer_binding(),
         )),
     ));
     run.now = run.pending.min(MAX_STEPS_PER_FRAME);
@@ -384,7 +420,11 @@ fn run(
         (l.nx as u32 + 1).div_ceil(WORKGROUP),
         (l.nz as u32 + 1).div_ceil(WORKGROUP),
     );
+    // GPU time spans for `--passes`: the whole solver, and the blood channel's three passes on
+    // their own (one span a substep, so the figure printed is per substep).
+    let diag = ctx.diagnostic_recorder();
     let enc = ctx.command_encoder();
+    let solver = diag.as_deref().map(|d| d.time_span(enc, "swe"));
     let dispatch = |enc: &mut CommandEncoder, pass: usize| {
         let mut cp = enc.begin_compute_pass(&ComputePassDescriptor {
             label: Some(PASSES[pass]),
@@ -402,6 +442,13 @@ fn run(
         dispatch(enc, 1); // fluxes
         dispatch(enc, 2); // outflow limits
         dispatch(enc, 3); // new depth into scratch
+        let blood = diag.as_deref().map(|d| d.time_span(enc, "blood"));
+        dispatch(enc, 7); // blood: face fluxes
+        dispatch(enc, 8); // blood: low-order update and limits
+        dispatch(enc, 9); // blood: new fraction into the state
+        if let Some(span) = blood {
+            span.end(enc);
+        }
         enc.copy_buffer_to_buffer(sc, f(l.s_f()), st, 0, f(l.ncell()));
         dispatch(enc, 4); // new velocity into scratch
         enc.copy_buffer_to_buffer(sc, 0, st, f(l.o_u()), f(l.nu() + l.nw()));
@@ -409,4 +456,7 @@ fn run(
         enc.copy_buffer_to_buffer(sc, f(l.s_f()), st, f(l.o_f()), f(l.ncell()));
     }
     dispatch(enc, 6); // surface and flow textures
+    if let Some(span) = solver {
+        span.end(enc);
+    }
 }
