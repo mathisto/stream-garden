@@ -31,6 +31,7 @@ mod audio;
 mod audit;
 mod backdrop;
 mod bed;
+mod body;
 mod caustics;
 mod chime;
 mod clouds;
@@ -325,8 +326,8 @@ fn parse_cli() -> Cli {
             "--tour" => {
                 args.next();
             }
-            // Read by `walk.rs` and `aa.rs` from the command line themselves.
-            "--walk" | "--pose" | "--follow-dragonfly" | "--aa" | "--burst" | "--fog-jitter" | "--fog-steps" | "--cas" => {
+            // Read by `walk.rs`, `body.rs` and `aa.rs` from the command line themselves.
+            "--walk" | "--pose" | "--third-person" | "--follow-dragonfly" | "--aa" | "--burst" | "--fog-jitter" | "--fog-steps" | "--cas" => {
                 args.next();
             }
             "--view" => {
@@ -496,6 +497,7 @@ fn main() {
     .add_plugins(caustics::CausticsPlugin)
     .add_plugins(rain::RainPlugin)
     .add_plugins(walk::WalkPlugin)
+    .add_plugins(body::BodyPlugin)
     .add_plugins(wind::WindPlugin)
     .add_plugins(seasons::SeasonPlugin)
     .add_plugins(aa::AaPlugin)
@@ -1237,7 +1239,17 @@ fn setup(
         None => camera_preset(&river.bed, cli.cam.unwrap_or(1)),
     };
     commands.spawn((
-        Camera3d::default(),
+        (
+            Camera3d::default(),
+            // A 4 cm near plane (Bevy's default is 10 cm): looking down at the walker's own
+            // body, or kneeling, the chest and arms come closer than 10 cm to the eyes
+            // (`body.rs`).
+            Projection::Perspective(PerspectiveProjection {
+                near: 0.04,
+                near_clip_plane: Vec4::new(0.0, 0.0, -1.0, -0.04),
+                ..default()
+            }),
+        ),
         Transform::from_translation(pos).looking_at(look, Vec3::Y),
         // Raymarched, not read from the lookup textures: on the scene's surfaces Bevy divides two
         // transmittances from its LUT, both tiny for rays that graze the planet's horizon, and

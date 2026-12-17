@@ -32,8 +32,10 @@ cargo run --release
 ```
 
 You walk the garden as a person, eyes at 1.62 m: WASD walks (Shift is brisk), the right mouse button
-turns your head, E sits on the bench you stand near and stands you up again, and C kneels (C or W
-rises). Water deeper than 10 cm, trunks, lanterns and the pavilion stop you; the bridge and the
+turns your head, E sits on the bench you stand near and stands you up again, and C kneels in seiza
+(C or W rises). B bows, standing, sitting or kneeling. Looking down shows your own body, posed from
+code each frame (`src/body.rs`); V puts the camera 3 m behind you to see it from outside, and V
+again takes you back. Water deeper than 10 cm, trunks, lanterns and the pavilion stop you; the bridge and the
 stepping stones are dry. F swaps to the free camera (right mouse + WASD/QE flies, Shift is faster) and
 back; a number key jumps to a reference camera and flies from there. The "Head bob" slider in the
 panel sets how far the head rises and sways with each step (`src/walk.rs`,
@@ -210,6 +212,7 @@ cargo run --release -- --cam 4 --tonemap aces --shot shots/aces.png  # neutral (
 cargo run --release -- --cam 2 --drop 11,3.63,0.5 --after 400 --shot shots/drop.png
 cargo run --release -- --view 6.2,4.7,10.7,5.8,3.4,8.6 --plop 5.5,8.7,0.06 --after 120 --shot shots/plop.png  # a pebble into the pond
 cargo run --release -- --cam 1 --drop 18.2,4.1,0.28 --drop 18.2,4.1,0.28 --spring 8,1 --shot shots/stack.png
+cargo run --release -- --fixed-step --after 120 --pose sit --third-person 30 --shot shots/sit.png  # the walker's body from 3 m, 30 degrees round from behind toward its left (--pose stand|sit|kneel|bow)
 ```
 
 Measured 2026-12-12 on the RTX 5070 Ti: the GPU matches the CPU to 1e-4 m/s after 240 substeps,
@@ -245,6 +248,8 @@ The CPU solver ran at 28 to 42 fps.
 | `src/trees.rs` | Sakura plantings (the leaning river alley) and the wind-sway material (`assets/shaders/wind_sway.wesl`, which also writes where each swaying vertex was a frame ago, for TAA) |
 | `src/wind.rs` | The garden's one wind: the breeze and the traveling gust fronts every swaying thing samples (`Wind::gust_at`, `velocity_at`), each plant's stiffness, and the wind values the karikomi's leaf cards and flowers get at load |
 | `src/walk.rs` | The walker: gait and head bob, ground following, colliders, sitting on the benches and kneeling |
+| `src/body.rs` | The walker's body: a skeleton posed from code each frame (two-bone IK onto the ground, planted feet, arm swing, standing, bench, seiza and bow postures), the head drawn only into shadows and the pond's mirror in first person, `--third-person DEG` and V, and the collision spheres along the bones (`BodyColliders`) for cloth |
+| `tools/blender/body.py`, `assets/models/body/` | Builds the body (MakeHuman's mesh through MPFB 2, CC0) in Blender and exports `body.glb`; sources and licenses in `docs/ASSETS.md` |
 | `src/steps.rs` | Plays the walker's footsteps: a synthesized step for the surface underfoot, louder when brisk |
 | `src/chime.rs` | The furin under the azumaya's eave: its mesh, wind-driven double pendulum, clapper strikes and rings |
 | `src/petals.rs`, `assets/shaders/petals_wind.wgsl` | Falling, floating and resting petals on the GPU, shaken loose, carried and lifted by the gusts |

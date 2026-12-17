@@ -336,4 +336,26 @@ leans on:
 
 ## Status
 
-Nothing built yet (2026-12-17).
+**2026-12-17, phase 1 (the body).** We rendered both candidates at one pose and light and chose MakeHuman through MPFB
+2 over Quaternius: the MakeHuman man has an adult's proportions and a face that reads as a person, the script can make
+the guest of phase 7 with other settings, and its head splits off cleanly (sources and licenses in `docs/ASSETS.md`).
+`tools/blender/body.py` builds `assets/models/body/body.glb`: a 1.75 m man with eyes at 1.64 m, an Unreal-style
+skeleton of 53 joints renamed to plain names, at most four weights a vertex, the head as its own mesh, 30,464
+triangles (18,620 body, 11,844 head with the hair). `src/body.rs` poses it from code every frame. The upper body is
+posed first and the pelvis hangs where it puts the eyes at the walker's camera; the legs reach the ground by two-bone
+IK, planted where they land and swung between footholds in step with `walk.rs`'s gait phase, heel up before toe-off
+and toes up at heel strike; standing still, a foot out of place takes a step. Posture tables blend standing, the
+bench, seiza and a bow over each (B, or `--pose bow`); the arms swing against the legs or rest on the thighs, palms
+down. In first person the head draws only into the sun's and moon's shadow maps and the pond's mirror (render layer
+3, added to every directional light), and the camera's near plane is 4 cm; `--third-person DEG` and V show the body
+from 3 m. `BodyColliders` holds 51 spheres along the bones in world space each frame for the kimono. Tests: two-bone
+IK meets reachable targets to 1e-5 m and straightens toward unreachable ones; along a 15 s scripted walk over bumpy,
+sloping ground a planted foot touches the ground within 4.5 mm and no foot sinks more than 2.3 mm; stepping the
+posture weights by 1% moves no joint more than 2.4 cm. Posing costs 0.043 ms of CPU a frame. With the walker
+standing, three `--bench 4 --passes` runs each way put the passes' GPU time at a median of 16.17 ms with the body and
+15.40 ms with `RILL_BODY=0`; that 0.8 ms is inside the runs' own 1 ms spread (Satisfactory and another lane's rill
+shared the card), and the shadow pass read 3.07 ms against 3.12 ms, so the body's cost sits below what this bench
+resolves. Shots and the contact sheet are in `.scratch/cloth/phase1/`. Weak points: the
+undergarment is painted onto the skin with a jagged edge (the kimono will cover it); the arm swing is small and
+stiff; at the pond's rim one knee can rest over the edge stone; the outside camera has no collision and can sit in a
+tree; a bow from the bench or from seiza has only been tested in code, not shot (B needs the keyboard).

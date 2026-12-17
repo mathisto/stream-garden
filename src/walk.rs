@@ -17,7 +17,8 @@
 //! Scripted runs leave the camera to `--cam` and `--view` unless they ask for the walker:
 //! `--walk X0,Z0,X1,Z1` walks that line at 1.3 m/s from the first frame (at a fixed 60 steps a
 //! second, so `--after N` always lands on the same pose), and `--pose stand|sit|kneel` starts in
-//! that posture at `--view` (or at a default spot for the posture).
+//! that posture at `--view` (or at a default spot for the posture); `--pose bow` stands and
+//! bows (`body.rs`).
 
 use bevy::{
     camera_controller::free_camera::FreeCameraState,
@@ -373,6 +374,53 @@ impl Walker {
     pub fn speed(&self) -> f32 {
         self.speed
     }
+
+    /// On foot and placed in the world: false while flying, and in scripted runs that did not
+    /// ask for the walker.
+    pub fn active(&self) -> bool {
+        self.walking && self.ready
+    }
+
+    /// The gait's phase in steps: the right heel strikes at even values, the left at odd ones.
+    pub fn phase(&self) -> f32 {
+        self.phase
+    }
+
+    /// Velocity over the ground (world x, z), m/s.
+    pub fn velocity(&self) -> Vec2 {
+        self.vel
+    }
+
+    /// 0 standing, 1 kneeling.
+    pub fn crouch(&self) -> f32 {
+        self.crouch
+    }
+
+    /// Where a sit is, and how far into it the body is, for the body's posture (`body.rs`).
+    pub fn seat_pose(&self) -> Option<SeatPose> {
+        let seat = self.seat.as_ref()?;
+        let b = seat_blend(seat.p, seat.rising);
+        let yaw = if seat.rising {
+            seat.yaw_out
+        } else {
+            let turn = smoothstep(0.0, 0.45, seat.p);
+            seat.start_yaw + angle_diff(seat.start_yaw, seat.yaw_out) * turn
+        };
+        Some(SeatPose {
+            floor: seat.floor,
+            drop: b.drop,
+            yaw,
+        })
+    }
+}
+
+/// A sit as the body sees it: the floor under the feet (world y), how far down the body is (0
+/// standing, 1 seated), and the yaw the trunk faces (the head turns on top of it).
+#[derive(Clone, Copy, Debug)]
+pub struct SeatPose {
+    pub floor: f32,
+    pub drop: f32,
+    pub yaw: f32,
 }
 
 impl Default for Walker {
@@ -465,8 +513,10 @@ impl WalkArgs {
                         Some("stand") => Some(Pose::Stand),
                         Some("sit") => Some(Pose::Sit),
                         Some("kneel") => Some(Pose::Kneel),
+                        // A standing bow: the body (`body.rs`) reads the bow itself.
+                        Some("bow") => Some(Pose::Stand),
                         _ => {
-                            eprintln!("--pose wants stand, sit or kneel");
+                            eprintln!("--pose wants stand, sit, kneel or bow");
                             None
                         }
                     }
@@ -731,6 +781,12 @@ impl WalkWorld {
         }
     }
 
+    /// The height the feet stand at, at `p`: the bridge's deck, the pavilion's floor, a stepping
+    /// stone, or the ground.
+    pub fn ground(&self, bed: &Bed, p: Vec2) -> f32 {
+        self.floor(bed, p).0
+    }
+
     /// Ground height with the rocks pressed into the river's bed.
     fn terrain(&self, bed: &Bed, p: Vec2) -> f32 {
         let inside = (0.0..bed.length()).contains(&p.x) && (0.0..bed.width()).contains(&p.y);
@@ -865,6 +921,10 @@ fn rock_solids(river: &River, p: Vec2, within: f32) -> Vec<Solid> {
 
 pub struct WalkPlugin;
 
+/// The walker's step, for systems that pose things after it (`body.rs`).
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct WalkSystems;
+
 impl Plugin for WalkPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<WalkSettings>()
@@ -877,7 +937,7 @@ impl Plugin for WalkPlugin {
             .add_systems(
                 Update,
                 (
-                    walk.after(crate::keys),
+                    walk.after(crate::keys).in_set(WalkSystems),
                     show_hint.after(crate::hud).after(walk),
                     crate::steps::play.after(walk),
                 ),
