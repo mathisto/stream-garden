@@ -1,0 +1,93 @@
+{
+ "azalea_coral": {
+  "species": "azalea",
+  "height": 0.616,
+  "tris": 28244,
+  "shell_tris": 6832,
+  "leaf_tris": 2712,
+  "flower_tris": 18700,
+  "counts": {
+   "clumps": 199,
+   "flat": 318,
+   "flowers": 374,
+   "inner": 201,
+   "standing": 159
+  },
+  "atlas_px": [
+   1024,
+   512
+  ]
+ },
+ "azalea_pink": {
+  "species": "azalea",
+  "height": 0.627,
+  "tris": 28830,
+  "shell_tris": 6832,
+  "leaf_tris": 2948,
+  "flower_tris": 19050,
+  "counts": {
+   "clumps": 206,
+   "flat": 354,
+   "flowers": 381,
+   "inner": 229,
+   "standing": 154
+  },
+  "atlas_px": [
+   1024,
+   512
+  ]
+ },
+ "azalea_white": {
+  "species": "azalea",
+  "height": 0.606,
+  "tris": 27652,
+  "shell_tris": 6832,
+  "leaf_tris": 2920,
+  "flower_tris": 17900,
+  "counts": {
+   "clumps": 204,
+   "flat": 355,
+   "flowers": 358,
+   "inner": 222,
+   "standing": 153
+  },
+  "atlas_px": [
+   1024,
+   512
+  ]
+ },
+ "box_low": {
+  "species": "tsuge",
+  "height": 0.505,
+  "tris": 11832,
+  "shell_tris": 6512,
+  "leaf_tris": 5320,
+  "flower_tris": 0,
+  "counts": {
+   "flat": 722,
+   "inner": 404,
+   "standing": 204
+  },
+  "atlas_px": [
+   1024,
+   512
+  ]
+ },
+ "box_round": {
+  "species": "inutsuge",
+  "height": 0.753,
+  "tris": 12332,
+  "shell_tris": 6512,
+  "leaf_tris": 5820,
+  "flower_tris": 0,
+  "counts": {
+   "flat": 748,
+   "inner": 436,
+   "standing": 271
+  },
+  "atlas_px": [
+   1024,
+   512
+  ]
+ }
+}

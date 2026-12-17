@@ -1,0 +1,43 @@
+[package]
+name = "rill"
+version = "0.1.0"
+edition = "2024"
+description = "Real-time river lab: shallow-water simulation past rocks, with sound."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# bevy_audio is off: bevy_seedling (Firewheel) replaces it and they share type names.
+bevy = { version = "0.20.1", default-features = false, features = [
+    "3d",
+    "ui",
+    "free_camera",
+    "file_watcher",
+    "jpeg",
+    "png",
+    # Light cookies: the clouds' shadows on the sun (`clouds.rs`).
+    "pbr_light_textures",
+    # Ray-traced lighting behind `--solari` (`solari.rs`); off unless the flag is given.
+    "bevy_solari",
+] }
+bevy_seedling = { version = "0.9.0", features = ["effects"] }
+# The settings panel. 0.43.2 is the release for Bevy 0.20; no advisories on OSV or GitHub (2026-12-12).
+bevy_egui = { version = "=0.43.2", default-features = false, features = ["render", "default_fonts"] }
+gltf = { version = "1.4.1", default-features = false, features = ["utils", "import"] }
+half = "2"
+rayon = "1.12.0"
+
+[features]
+# NVIDIA DLSS super resolution behind `--aa dlss` (`src/aa.rs`). Off by default: building it needs
+# NVIDIA's DLSS SDK (`DLSS_SDK`), the Vulkan SDK and clang; see the README.
+dlss = ["bevy/dlss"]
+
+[profile.dev]
+opt-level = 1
+
+# The solver runs on the CPU every frame; keep dependencies optimized in dev builds.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+debug = 1

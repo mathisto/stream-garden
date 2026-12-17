@@ -1,0 +1,339 @@
+# Cloth, water and blood: a body, a kimono, a guest and a red river (2026-12-17)
+
+The owner's request, in short: cloth, then cloth that soaks up water, then cloth that soaks up
+blood, and a blood river. The walker sees their own body in first person and wears a white kimono
+that gets wet in the stream or the pond, and wet cloth and wet sandals pick up sand. An NPC sits
+in the pavilion, also in a kimono, with a katana. The stretch goal is a duel in which each can cut
+the other, so we can watch blood work through the kimono.
+
+This note is the plan for that work: what we found, what we will build, in what order, and the
+check that closes each phase. The raw research sweeps, with every source, are in
+`2026-12-17-cloth-blood-notes/` (`cloth-sim.md`, `wet-cloth.md`, `blood.md`, `characters.md`).
+Each sweep tags its claims as read in a source, seen only in a search snippet, or derived by us;
+this note keeps those tags where a number matters.
+
+## What the garden gives us to start
+
+- **A walker with no body.** `src/walk.rs` walks at 1.3 m/s with the eyes at 1.62 m, sits on the
+  pavilion's benches, and kneels. The feet follow the ground with a damped spring, and colliders
+  are circles and capsules. There is no physics engine. Water deeper than `WADE` (10 cm) stops
+  the walker, so today nobody can wade into the stream.
+- **A river on the GPU.** `src/gpu.rs` and `assets/shaders/swe.wgsl` solve shallow water on a
+  staggered grid (depth, two velocities, foam), with `src/sim.rs` as the CPU reference and
+  `--gpu-check` comparing the two. A new carried quantity, such as blood, is one more channel in
+  the state buffer and one more advection pass.
+- **A pond that is not a fluid.** `src/ripple.rs` draws analytic ring trains from events. Blood in
+  the pond needs a small field of its own.
+- **Sand that remembers.** `src/gravel.rs` holds the dry garden as a height field with a packed
+  core; the rake and the feet already press it. Taking grains out of it for a wet hem fits the
+  same field.
+- **Skinning without a library.** `src/koi_rig.rs` and `src/koi_mesh.rs` build a skinned mesh in
+  code and drive its joints from a system. Bevy 0.20.1's `3d` feature already compiles
+  `bevy_animation`, glTF skeletal animation, `AnimationGraph` and morph targets
+  (`bevy-0.20.1/Cargo.toml`, `3d_api` and `3d_bevy_render`), so a human body needs no new crate.
+- **Wind.** `src/wind.rs` has one gust field (`Wind::gust_at`) that already moves grass, trees
+  and chimes. The kimono's sleeves can read the same field.
+- **Models from scripts.** Everything in `assets/models/` comes from a Blender 5.3 script in
+  `tools/blender/`, plus vendored CC0 scans.
+
+## Prior art: adopted and rejected
+
+### Cloth
+
+- **Adopted: XPBD with many small substeps** (Macklin, Müller and Chentanez, "XPBD", MIG 2016,
+  DOI 10.1145/2994258.2994272; Macklin et al., "Small Steps in Physics Simulation", SCA 2019,
+  DOI 10.1145/3309486.3340247). Stiffness is set in physical units and does not change with the
+  iteration count, and small substeps with one iteration each beat many iterations per frame.
+- **Adopted: long-range attachments** (Kim, Chentanez and Müller, SCA 2012). Each particle keeps
+  a maximum distance from its pin (the collar, the obi), which stops a long sleeve or a hem from
+  stretching under its own weight without stiffening the cloth.
+- **Adopted: spheres on the skeleton as colliders.** Spheres are the most reliable body collider
+  in practice; capsules show alignment trouble in Unreal Chaos Cloth reports (forum evidence,
+  `cloth-sim.md`). A limb is a chain of spheres.
+- **Adopted: a skin-to-sim blend per vertex,** as Unreal's cloth painting does. The collar and the
+  obi follow the skin exactly, and the sleeves and the hem are free.
+- **Adopted: a solver on the CPU first,** with rayon, like `sim.rs`. Two garments of about 2,500
+  particles each, 12 substeps and four constraints per particle come to roughly 240,000 constraint
+  projections a frame, well inside a millisecond on worker threads. The CPU version is easy to
+  unit-test and to read back for the wetness and sand systems. A WESL compute port waits until the
+  CPU version is measured over its budget.
+- **Rejected: a cloth crate.** `bevy_silk` is CPU Verlet and stops at Bevy 0.17; no XPBD cloth
+  crate targets 0.20. `avian3d` 0.8 targets 0.20 but has no cloth, and a full physics engine for
+  one robe is more than we need (`cloth-sim.md`, item 4).
+- **Rejected for now: self-collision.** It is the most expensive part of cloth and a kimono
+  mostly hangs. We revisit it if kneeling folds the robe through itself.
+- **Unknown:** no shipped game gives a per-frame cost for character cloth in a primary source;
+  we measure our own.
+
+### Kimono
+
+A kimono is cut from straight panels: two body panels, two sleeves, the front overlaps (okumi)
+and a collar band. A garment generator can lay those rectangles out flat, stitch their edges, and
+get both the simulation mesh and a UV layout in which every panel is a clean rectangle. That last
+point matters for the wetness and blood maps (see below). The obi is a stiff band and is skinned,
+not simulated. The hem's height is set by the waist tie (koshi-himo), which argues for pinning the
+robe at the waist (`cloth-sim.md`, item 5). Furisode sleeves run 85 to 114 cm; an adult's everyday
+kimono or yukata sleeve is much shorter, and we start short.
+
+### Wet cloth
+
+- **Adopted: saturation as a scalar,** as in Fei et al.'s porous mixture model ("A Multi-Scale
+  Model for Simulating Liquid-Fabric Interactions", SIGGRAPH 2018, DOI 10.1145/3197517.3201392).
+  We keep only its state, a saturation in [0, 1], and drop its offline fluid coupling.
+- **Wicking constants:** cotton yarn has a Lucas-Washburn coefficient near 1.54 mm²/s and an
+  equilibrium rise near 29 mm (snippet); a blend fabric spreads sideways at 4.9 to 5.2 mm/s (read,
+  PMC9788630). So a hem dipped in the stream wets a band two or three centimeters above the
+  waterline within a minute, and no higher.
+- **Drying:** a thin cotton dries in about 2.25 hours and a heavy one in about 5.5 (snippet, DTIC
+  ADA276420). We keep real rates and add `--dry-scale` to speed them up for tests and play.
+- **Optics:** wet cloth darkens and passes more light, because water (index 1.33) fills the air
+  between fibers and the fibers scatter less (WetSpongeCake, arXiv 2401.15628, qualitative). White
+  cotton shows this mostly as translucency, which is why a wet white robe looks gray and lets skin
+  show. We render it as lower albedo, more transmission and a small specular boost, after
+  Lagarde's wet-surface work as summarized by fxguide (`wet-cloth.md`, item 3).
+- **Unknown, to measure or estimate:** how much water cotton or silk holds when saturated (we
+  start at 1.0 g of water per g of fabric, an estimate), and wicking speeds for silk and linen.
+
+### Sand
+
+Wet grains stick through capillary bridges (Mitarai and Nori's review; about 4e-4 N for
+millimeter grains, snippet). No source gives grams of sand picked up per contact. The game
+technique is a dirt mask that grows with contact and wetness and decays when dry, as in Uncharted
+4's mud wash-off (forum summary). We adopt that mask and tie its growth to the sand that leaves
+`gravel::Field`, so the bed loses what the robe gains.
+
+### Blood
+
+- **Fluid constants (read):** density 1,060 kg/m³, viscosity 3 to 4 mPa·s (we use 3.5), about 150 g
+  of hemoglobin per liter (`blood.md`, item 1).
+- **Color in water (derived from OMLC's hemoglobin spectra):** whole blood absorbs about 124 per
+  centimeter (base 10) at 542 nm. A blood fraction of 1e-4 lets 75% of the light through 10 cm of
+  water, which reads pink, and 1e-3 lets 6% through, which reads red. Beer-Lambert over the
+  water's depth gives the river its color. At 1e-3 the mixture is only 0.006% denser than water,
+  so the plume does not sink as a layer: the flow carries it.
+- **Advection:** plain semi-Lagrangian advection smears dye. We adopt BFECC/MacCormack on top of
+  it, with a limiter (Selle et al., "An Unconditionally Stable MacCormack Method", 2008; Kim et al.
+  "Advections with Significantly Reduced Dissipation", the Georgia Tech paper in `blood.md`).
+- **On fabric (forensic, read):** a drop lands in under 0.1 s, then wicking between and within yarns
+  sets the final stain, which on woven cotton grows well past the drop (Wang, Gallardo, Michielsen
+  and Fang, Forensic Science International 374, 2025; Michielsen et al., NIJ 248671). Blood wicks
+  more slowly than water: the Lucas-Washburn coefficient goes with surface tension over viscosity,
+  so blood's is about a fifth of water's (derived; blood's surface tension of 0.055 N/m is an
+  estimate). In wet cloth the blood travels with the water, so it spreads further and paler.
+- **Drying color:** oxyhemoglobin turns to methemoglobin and then hemichrome, red to brown. No
+  source gave time constants; we tune them and say so.
+- **Games:** wound masks as spheres on the body's UVs that grow over time (Tom Looman's Unreal
+  write-up) and accumulation maps on skinned meshes (Shadow Warrior, ZTG 2014). No primary source
+  covers Sekiro's, Red Dead Redemption 2's or Ghost of Tsushima's blood.
+
+### Bodies, animation and the first-person view
+
+- **Body mesh, two candidates:** Quaternius Universal Base Characters (CC0, glTF, rigged) and
+  MakeHuman/MPFB2 for Blender (exports CC0 per the MakeHuman FAQ; the add-on is GPL, which binds
+  the tool, not its output). MPFB2 is scriptable from Blender's Python and fits `tools/blender/`;
+  Quaternius is lighter and ready today. Phase 1 renders both and picks one.
+- **Rejected:** SMPL (research or paid license), raw Mixamo files (no redistribution), the CMU and
+  Bandai Namco motion sets (non-commercial terms, conflicting reports). No permissive sword or
+  iaido motion capture exists that we found.
+- **Animation: procedural.** The walker already has a gait phase, a ground spring and postures.
+  Two-bone IK for the legs and arms, a gait driven by that phase, and posture tables written in
+  code (standing, bench sitting, seiza, the bow) avoid any license question. No IK crate supports
+  Bevy 0.20, and two-bone IK is a few dozen lines.
+- **First person:** the body is rendered without its head, and the head is drawn into shadows
+  only, as Unreal's owner-no-see setting does; hiding head bones alone leaves a visible stump
+  (forum evidence, `cloth-sim.md`). The near plane comes in to a few centimeters so looking down
+  never cuts the chest. Mirror's Edge is the reference for a whole body seen in first person.
+- **Kit:** zori with tabi socks for the walker. A katana with a blade of about 70 cm and a mass of
+  1.0 to 1.3 kg, worn thrust through the obi on the left with the edge up. Seated, the NPC lays it
+  on the floor at the right side, edge toward the body, which is common dojo etiquette for showing
+  peaceful intent; the sweep could not confirm it in a primary source, so we treat it as a
+  convention, not a fact.
+- **Duels:** Bushido Blade (one cut can kill, a cut limb stops working), Ghost of Tsushima's
+  standoffs and Sekiro's posture are the references. Hits are blade capsules swept between frames
+  against the body's spheres. A ragdoll can reuse the XPBD solver on a chain of joints, so the
+  stretch goal needs no physics engine either.
+
+## The design
+
+### The body
+
+A human mesh with a skeleton, imported as glTF and driven by our own systems, as the koi are.
+
+- `src/body.rs` owns the skeleton pose: pelvis from `Walker::feet` and the posture, legs by
+  two-bone IK onto the ground (the terrain bed, the gravel field's `height_at`, stones and the
+  bridge), feet planted on footfalls, arms swinging against the legs, the spine counter-rotating.
+  Postures blend from tables: standing, bench sitting, kneeling (seiza), and the bow.
+- The walker's camera stays where it is. The body hangs under it, its head is shadow-only, and the
+  near plane comes in. Looking down shows the kimono front, the obi, the hands and the zori.
+- A debug camera (`--third-person`, and a key) orbits the walker so every phase can be judged
+  from outside as well as from the eyes.
+
+### The kimono
+
+- **Pattern.** A generator lays out the panels in meters (body length from shoulder to ankle,
+  sleeve length and depth, collar), triangulates each panel at about 3 cm, and stitches the seams.
+  The same layout is the UV map, with each panel a rectangle in the atlas, so a map texel never
+  straddles two panels and diffusion across a seam follows the stitch table.
+- **Solver** (`src/cloth.rs`): XPBD, distance constraints along edges, bending as distance across
+  shared edges, long-range attachments to the collar and the obi, sphere colliders on the body,
+  and the ground (bed and gravel height) as a floor. Twelve substeps at a fixed 60 Hz, with gravity,
+  air drag and the wind field. Mass and stiffness per particle come from the wetness state.
+- **Skinning blend.** A weight per vertex: 1 at the collar and under the obi, falling to 0 on the
+  sleeves and the hem.
+- **Rendering.** A material extension on `StandardMaterial` with the wetness, blood and grit maps
+  (below), transmission for wet white cotton, and the fabric's sheen.
+
+### Wading and wetness
+
+- **Wading.** `WADE` becomes a wading depth with a slowdown: knee-deep water halves the pace and
+  thigh-deep water is the limit. Each step sends ripples in the pond (`ripple.rs` events) and, in
+  the stream, pushes the water (a moving obstacle in the shallow-water bed, so the legs leave a
+  wake). Splashes and wading sounds come from the existing audio system.
+- **Wetness maps.** Each garment carries texel maps at about 4 mm per texel: water saturation, blood
+  (below) and grit. A particle under the water's surface (the river's height from the solver's
+  readback, the pond's level) soaks the texels around it to saturation. Water then diffuses
+  through the cloth with the cotton coefficient, falls under gravity once saturated, and
+  evaporates at the drying rate. Saturated cloth drips: drops fall from the lowest wet particles
+  and land in the water as ripples or on the ground as dark spots.
+- **Physics of wet cloth.** A saturated particle weighs up to twice as much, bends more easily, and
+  clings: a soft constraint pulls wet cloth toward the nearest body sphere. A soaked hem hangs
+  straight and slaps against the shins.
+- **Look.** Darker, more transmissive and slightly glossier with saturation, so skin shows
+  through a wet white robe.
+
+### Sand
+
+- When a wet texel of the hem or a wet sandal sole touches the dry garden, grains move from
+  `gravel::Field` into the grit map, in proportion to wetness and contact, and the field loses the
+  same volume. Grit darkens and roughens the cloth in the shader.
+- Grit stays while the cloth is wet, falls off as it dries (back onto whatever lies below), and
+  rinses off in water. Wet sandals also leave damp prints on stone and gravel that dry away.
+
+### The blood river
+
+- **The dye channel.** A blood fraction `c` joins the river's state in `swe.wgsl` and in `sim.rs`.
+  It is advected with BFECC and a limiter, diffuses slightly, and leaves at the outflow; total
+  blood is conserved within the solver's mass error, and `--gpu-check` compares the CPU and GPU
+  channels.
+- **Sources.** "Blood river" in the panel and `--blood-river F` set the inflow's fraction (F about
+  2e-3 turns the whole stream red; less gives pink threads). Any bleeding body in the water, and
+  any bloody kimono rinsed in the stream, adds to `c` where it is.
+- **Look.** The water shader absorbs by Beer-Lambert over depth, with hemoglobin's spectrum folded
+  into three channels, and adds the red cells' scattering, so a deep pool reads dark red and a
+  riffle reads pink in its foam.
+- **The pond.** A small grid of blood fraction over the pond's surface, with diffusion and a slow
+  drift, fed by bodies in the pond and by the river if the pond is joined to it (to check in
+  `pond.rs`).
+
+### Blood in the kimono
+
+- **Sources.** A wound is a sphere on the body that bleeds at a rate. Blood reaches the cloth where
+  the cloth touches the wound, and runs down the body under gravity beneath the cloth.
+- **Spread.** Blood wicks at about a fifth of water's rate through dry cotton, and moves with the
+  water through wet cotton, so it spreads wider and paler there. As it dries it darkens from red to
+  brown, and the drying front leaves a darker rim, the coffee-ring effect the forensic papers show.
+- **Washing.** Wet bloody texels lose blood into the water they are in, which feeds the river's dye
+  channel: wading downstream in a bloody robe draws a red plume behind you.
+- **Test hook.** `--bleed X,Y,Z,RATE` (a wound on the walker's body in its own frame) shows
+  absorption long before any duel exists.
+
+### The guest in the pavilion
+
+- A second body from the same generator, with different proportions and face, sits on a pavilion
+  bench (`pond::azumaya_spot`) in a pale kimono and a dark obi. The katana lies on the floor at
+  their right side.
+- They breathe, shift their weight now and then, turn their head toward the walker within a
+  comfortable range, and return the walker's bow. Their kimono runs the same cloth, seated.
+- `--npc 0` removes them, so shots of the garden stay comparable with older ones.
+
+### Stretch goal: the duel
+
+- The walker takes up a katana; the guest stands, bows and draws. Three stances and directional
+  cuts from the mouse, a guard, and a simple opponent that keeps distance, waits for an opening and
+  strikes.
+- Hits: the blade's capsule is swept between frames against each body's spheres. A hit opens a
+  wound (as in the blood-in-kimono section) at the contact, scaled by the blade's speed; a cut limb weakens; a deep cut to
+  the torso or neck ends the duel. A falling body becomes an XPBD ragdoll.
+- Blood drips onto the gravel (a stain map on the field), onto stone, and into the water (the dye
+  channel).
+
+## Phases and the check that closes each
+
+Each phase ends with `cargo test --release`, clippy with no new warnings, shots on `--fixed-step`
+with the ERROR grep, a contact sheet in `.scratch/cloth/`, a measured cost (`--bench 4 --passes`
+and the CPU time of the new systems), and a dated paragraph in this note's status section. A phase
+that cannot meet its bar after real attempts records why and what it tried; the work moves on.
+
+| Phase | Builds | Closes when |
+|---|---|---|
+| 1 Body | Pick the mesh (both rendered), rig and import, `body.rs` with gait, leg IK and postures, the first-person view, `--third-person` | Walking, bench sitting and kneeling look right from outside and from the eyes; feet within 2 cm of the ground in a test along a scripted walk; looking straight down shows the body with no clipping |
+| 2 Kimono | Pattern generator, `cloth.rs` XPBD, colliders, pins, skin blend, wind, the material | A 10-minute scripted walk with sits and kneels stays finite, keeps every particle within 2 cm of the collider surfaces and stretches under 5% (tests); cloth costs under 1.5 ms of CPU per garment |
+| 3 Wading and wetness | Wading, wakes and ripples, the wetness map, wicking, drying, dripping, wet mass and cling, the wet look | A walk through the stream wets the hem to the waterline plus a wicking band of 2 to 3 cm; a unit test matches Lucas-Washburn's square-root rise; the robe dries at the set rate; total water is accounted for (soaked in, dripped, evaporated) |
+| 4 Sand | Grit transfer with the field, falling off, rinsing, damp prints | Stream, then dry garden: grit shows on the hem and soles; the field's volume plus the grit stays constant in a test; dry cloth sheds its grit |
+| 5 Blood river | The dye channel in CPU and GPU solvers, BFECC, the shader, the pond grid, the panel switch | `--gpu-check` agrees on `c`; blood is conserved; day, dusk and night shots read red, not brown or black; the channel costs under 0.2 ms of GPU |
+| 6 Blood in cloth | Wounds, the blood map, slow wicking, dilution in wet cloth, drying color and rim, washing into the river, `--bleed` | A stain grows, darkens and rims over time in a shot sequence; it spreads wider and paler on a wet robe; rinsing it in the stream shows a plume downstream |
+| 7 The guest | Second body, seated pose, katana, breathing, head tracking, the bow, their kimono | Shots of the pavilion by day and night; both garments together stay inside the cloth budget |
+| 8 Duel (stretch) | Katana in hand, stances, cuts, hits, wounds, the opponent, the ragdoll, blood on gravel | A scripted duel (`--duel-script`) is deterministic on the fixed clock and ends with blood through both kimonos in the shots |
+
+Phases 1 to 4 depend on each other in order. Phase 5 depends on nothing and can run in a lane
+beside them. Phase 6 needs 3 and 5, phase 7 needs 1 and 2, and phase 8 needs all of them.
+
+## Rules for the overnight run
+
+- RULES.md in `.scratch/lanes/` applies: the GPU lock, never touching Satisfactory, never killing
+  a rill.exe we did not start, the ERROR grep, the line endings, no `cargo fmt`. If the owner's
+  game holds `target/release/rill.exe`, build into another target folder; never stop their game.
+- New shaders get new names; existing assets are never overwritten.
+- Downloads are limited to the body candidates (Quaternius Universal Base Characters from
+  the Quaternius site; MPFB2 and the MakeHuman system assets from their official sites), each in its own
+  folder under `downloads/`, with the license file kept beside it and listed in `docs/ASSETS.md`.
+  Tools get the usual security check before install.
+- At the end of each phase: back up the changed files under `.scratch/merge_backups/`, and if
+  commits are allowed, commit that phase with no attribution lines and never push.
+
+## Risks
+
+- **The first human in the garden can look wrong.** A stiff or uncanny body will cost more than
+  any cloth bug. The phase 1 comparison and the outside camera are there to catch it early.
+- **Cloth instability while kneeling and sitting.** Seiza crushes the robe between thighs and
+  calves; no source covers it. Knee and shin spheres, a looser hem constraint while kneeling and a
+  higher skin weight around the knees are the first remedies.
+- **Readback lag.** The river's height reaches the CPU a few times a second. A waterline that lags
+  by a fifth of a second is invisible on a hem, but a wake needs the GPU side, so the legs go into
+  the solver as an obstacle, not as a readback.
+- **Unsourced constants.** Saturation capacity, sand pickup per contact, blood's drying times and
+  its surface tension are estimates. Each lives in one named constant with its status in a comment.
+- **GPU contention.** Satisfactory holds most of the GPU; timings swing by a third. Costs are
+  medians of three runs, old and new exes alternated.
+
+## Sources
+
+The full lists, with status tags, are in `2026-12-17-cloth-blood-notes/`. The ones this design
+leans on:
+
+- Macklin, Müller, Chentanez, "XPBD: Position-Based Simulation of Compliant Constrained
+  Dynamics", MIG 2016, <https://doi.org/10.1145/2994258.2994272>
+- Macklin et al., "Small Steps in Physics Simulation", SCA 2019,
+  <https://doi.org/10.1145/3309486.3340247>
+- Kim, Chentanez, Müller, "Long Range Attachments: A Method to Simulate Inextensible Clothing in
+  Computer Games", SCA 2012 (`cloth-sim.md`)
+- Fei et al., "A Multi-Scale Model for Simulating Liquid-Fabric Interactions", SIGGRAPH 2018,
+  <https://doi.org/10.1145/3197517.3201392>
+- WetSpongeCake, <https://arxiv.org/abs/2401.15628>
+- Fabric wicking and drying, <https://pmc.ncbi.nlm.nih.gov/articles/PMC9788630/>
+- Hemoglobin spectra, Oregon Medical Laser Center, <https://omlc.org/spectra/hemoglobin/summary.html>
+- Hemorheology, <https://en.wikipedia.org/wiki/Hemorheology>
+- Wang, Gallardo, Michielsen, Fang, blood on three cotton fabrics, Forensic Science International
+  374 (2025), <https://nij.ojp.gov/library/publications/dynamics-blood-falling-three-types-cotton-fabrics-and-resulting-bloodstains>
+- Michielsen et al., NIJ report 248671, <https://www.ojp.gov/pdffiles1/nij/grants/248671.pdf>
+- Stam, "Stable Fluids", SIGGRAPH 1999; BFECC advection,
+  <https://faculty.cc.gatech.edu/~jarek/papers/Advect.pdf>
+- Character wounds in Unreal, <https://tomlooman.com/unreal-engine-render-character-wounds/>
+- Quaternius Universal Base Characters (CC0),
+  <https://quaternius.com/packs/universalbasecharacters.html>
+- MakeHuman license FAQ,
+  <https://static.makehumancommunity.org/oldsite/faq/can_i_sell_models_created_with_makehuman.html>
+
+## Status
+
+Nothing built yet (2026-12-17).

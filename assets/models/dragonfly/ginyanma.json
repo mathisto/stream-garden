@@ -1,0 +1,235 @@
+{
+ "species": "ginyanma",
+ "units": "meters; glTF axes: +X head, +Y up, +Z toward the pz wings",
+ "body_length": 0.07339,
+ "wingspan": 0.1046,
+ "perch_drop": 0.013,
+ "wing_length": {
+  "fore": 0.051,
+  "hind": 0.05
+ },
+ "tris": {
+  "body": 1768,
+  "head": 2684,
+  "abdomen": 1470,
+  "legs_flight": 2808,
+  "legs_perch": 2808,
+  "fore_pz": 300,
+  "fore_nz": 300,
+  "hind_pz": 300,
+  "hind_nz": 300
+ },
+ "pivots": {
+  "body": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "head": [
+   0.00727,
+   -0.00241,
+   0.0
+  ],
+  "abdomen": [
+   -0.00337,
+   -0.00223,
+   0.0
+  ],
+  "legs_flight": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "legs_perch": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fore_pz": [
+   0.0023,
+   0.0,
+   0.0013
+  ],
+  "fore_nz": [
+   0.0023,
+   0.0,
+   -0.0013
+  ],
+  "hind_pz": [
+   -0.00235,
+   0.0,
+   0.0013
+  ],
+  "hind_nz": [
+   -0.00235,
+   0.0,
+   -0.0013
+  ]
+ },
+ "bounds": {
+  "abdomen": {
+   "min": [
+    -0.05872,
+    -0.00522,
+    -0.0029
+   ],
+   "max": [
+    -0.00177,
+    0.00066,
+    0.0029
+   ]
+  },
+  "body": {
+   "min": [
+    -0.00387,
+    -0.00885,
+    -0.004
+   ],
+   "max": [
+    0.00919,
+    0.0006,
+    0.004
+   ]
+  },
+  "fore_nz": {
+   "min": [
+    -0.0077,
+    -1e-05,
+    -0.0523
+   ],
+   "max": [
+    0.00295,
+    0.00025,
+    -0.0013
+   ]
+  },
+  "fore_pz": {
+   "min": [
+    -0.0077,
+    -1e-05,
+    0.0013
+   ],
+   "max": [
+    0.00295,
+    0.00025,
+    0.0523
+   ]
+  },
+  "head": {
+   "min": [
+    0.00739,
+    -0.00561,
+    -0.00479
+   ],
+   "max": [
+    0.01467,
+    0.00177,
+    0.00479
+   ]
+  },
+  "hind_nz": {
+   "min": [
+    -0.01653,
+    -1e-05,
+    -0.0513
+   ],
+   "max": [
+    -0.0017,
+    0.00025,
+    -0.0013
+   ]
+  },
+  "hind_pz": {
+   "min": [
+    -0.01653,
+    -1e-05,
+    0.0013
+   ],
+   "max": [
+    -0.0017,
+    0.00025,
+    0.0513
+   ]
+  },
+  "legs_flight": {
+   "min": [
+    0.00269,
+    -0.01226,
+    -0.0034
+   ],
+   "max": [
+    0.01286,
+    -0.00638,
+    0.0034
+   ]
+  },
+  "legs_perch": {
+   "min": [
+    -0.00108,
+    -0.013,
+    -0.00766
+   ],
+   "max": [
+    0.01229,
+    -0.00605,
+    0.00766
+   ]
+  }
+ },
+ "materials": {
+  "Body_ginyanma": {
+   "alphaMode": "OPAQUE",
+   "doubleSided": false,
+   "extensions": []
+  },
+  "Wing_ginyanma": {
+   "alphaMode": "BLEND",
+   "doubleSided": true,
+   "extensions": [
+    "KHR_materials_clearcoat",
+    "KHR_materials_specular"
+   ]
+  }
+ },
+ "images": [
+  {
+   "mime": "image/jpeg",
+   "bytes": 192083
+  },
+  {
+   "mime": "image/jpeg",
+   "bytes": 221275
+  },
+  {
+   "mime": "image/jpeg",
+   "bytes": 176517
+  },
+  {
+   "mime": "image/png",
+   "bytes": 827669
+  }
+ ],
+ "file_bytes": 2164840,
+ "tris_total": 12738,
+ "tris_body_legs_one_set": 8730,
+ "check": {
+  "rotations_identity": true,
+  "root": [
+   "ginyanma"
+  ],
+  "wings_pz_positive": [
+   true,
+   true
+  ],
+  "wings_nz_negative": [
+   true,
+   true
+  ],
+  "wing_thickness": [
+   0.000257,
+   0.000257
+  ],
+  "head_forward": true,
+  "abdomen_back": true
+ }
+}

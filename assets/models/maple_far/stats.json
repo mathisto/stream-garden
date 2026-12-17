@@ -1,0 +1,110 @@
+{
+ "params": {
+  "seed": 11,
+  "trunk_height": 0.55,
+  "trunk_radius": 0.15,
+  "trunk_lean_deg": 9.0,
+  "scaffolds": 4,
+  "scaffold_tilt_deg": [
+   48.0,
+   72.0
+  ],
+  "scaffold_length": [
+   3.4,
+   4.2
+  ],
+  "levels": 3,
+  "children_per_m": [
+   0.0,
+   2.8,
+   3.8,
+   6.0,
+   0.0
+  ],
+  "child_tilt_deg": [
+   0.0,
+   38.0,
+   44.0,
+   50.0,
+   0.0
+  ],
+  "child_length": [
+   0.0,
+   0.0,
+   1.5,
+   0.8,
+   0.4
+  ],
+  "droop": [
+   0.0,
+   0.06,
+   0.1,
+   0.2,
+   0.3
+  ],
+  "rise": [
+   0.0,
+   0.07,
+   0.06,
+   0.04,
+   0.02
+  ],
+  "wiggle": [
+   0.03,
+   0.08,
+   0.12,
+   0.16,
+   0.2
+  ],
+  "step": [
+   0.18,
+   0.2,
+   0.18,
+   0.16,
+   0.16
+  ],
+  "min_radius": 0.005,
+  "crown_center_z": 2.3,
+  "crown_radius_xy": 4.2,
+  "crown_radius_z": 1.7,
+  "card_size": [
+   0.8,
+   1.15
+  ],
+  "card_spacing": 0.26,
+  "card_spacing_inner": 0.45,
+  "card_jitter": 0.08,
+  "card_outward": 0.9,
+  "normal_bend": 0.7,
+  "atlas_px": 1024,
+  "bark_px": 256,
+  "bark_tile_m": 1.89,
+  "species": "maple"
+ },
+ "branches": 218,
+ "branches_per_level": {
+  "0": 1,
+  "1": 4,
+  "2": 39,
+  "3": 174
+ },
+ "bark_tris": 10046,
+ "blossom_cards": 645,
+ "bounds_m": [
+  [
+   -3.1960670948028564,
+   -1.6248546838760376,
+   -0.17190538346767426
+  ],
+  [
+   1.912195086479187,
+   3.479726552963257,
+   4.0423102378845215
+  ]
+ ],
+ "renders": [
+  "C:\\Users\\mathisto\\projects\\rill\\assets\\models\\maple_far\\review\\ref.png",
+  "C:\\Users\\mathisto\\projects\\rill\\assets\\models\\maple_far\\review\\side.png",
+  "C:\\Users\\mathisto\\projects\\rill\\assets\\models\\maple_far\\review\\top.png"
+ ]
+}

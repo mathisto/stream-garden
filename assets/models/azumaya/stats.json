@@ -1,0 +1,12 @@
+{
+ "tris": {
+  "Posts": 672,
+  "Timber": 264,
+  "Thatch": 360,
+  "Cap": 60,
+  "Stone": 128
+ },
+ "height_m": 4.15,
+ "post_half": 1.1,
+ "eave_half": 1.85
+}

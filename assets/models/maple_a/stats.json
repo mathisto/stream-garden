@@ -1,0 +1,111 @@
+{
+ "params": {
+  "seed": 11,
+  "trunk_height": 0.55,
+  "trunk_radius": 0.15,
+  "trunk_lean_deg": 9.0,
+  "scaffolds": 4,
+  "scaffold_tilt_deg": [
+   48.0,
+   72.0
+  ],
+  "scaffold_length": [
+   3.4,
+   4.2
+  ],
+  "levels": 4,
+  "children_per_m": [
+   0.0,
+   2.8,
+   3.8,
+   6.0,
+   0.0
+  ],
+  "child_tilt_deg": [
+   0.0,
+   38.0,
+   44.0,
+   50.0,
+   0.0
+  ],
+  "child_length": [
+   0.0,
+   0.0,
+   1.5,
+   0.8,
+   0.4
+  ],
+  "droop": [
+   0.0,
+   0.06,
+   0.1,
+   0.2,
+   0.3
+  ],
+  "rise": [
+   0.0,
+   0.07,
+   0.06,
+   0.04,
+   0.02
+  ],
+  "wiggle": [
+   0.03,
+   0.08,
+   0.12,
+   0.16,
+   0.2
+  ],
+  "step": [
+   0.18,
+   0.2,
+   0.18,
+   0.16,
+   0.16
+  ],
+  "min_radius": 0.005,
+  "crown_center_z": 2.3,
+  "crown_radius_xy": 4.2,
+  "crown_radius_z": 1.7,
+  "card_size": [
+   0.34,
+   0.48
+  ],
+  "card_spacing": 0.08,
+  "card_spacing_inner": 0.17,
+  "card_jitter": 0.08,
+  "card_outward": 0.9,
+  "normal_bend": 0.7,
+  "atlas_px": 2048,
+  "bark_px": 1024,
+  "bark_tile_m": 1.89,
+  "species": "maple"
+ },
+ "branches": 990,
+ "branches_per_level": {
+  "0": 1,
+  "1": 4,
+  "2": 40,
+  "3": 189,
+  "4": 756
+ },
+ "bark_tris": 22544,
+ "blossom_cards": 4061,
+ "bounds_m": [
+  [
+   -2.404036045074463,
+   -3.0160703659057617,
+   -0.17190538346767426
+  ],
+  [
+   3.2527174949645996,
+   2.240460157394409,
+   3.916271448135376
+  ]
+ ],
+ "renders": [
+  "C:\\Users\\mathisto\\projects\\rill\\assets\\models\\maple_a\\review\\ref.png",
+  "C:\\Users\\mathisto\\projects\\rill\\assets\\models\\maple_a\\review\\side.png",
+  "C:\\Users\\mathisto\\projects\\rill\\assets\\models\\maple_a\\review\\top.png"
+ ]
+}

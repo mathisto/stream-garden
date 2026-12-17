@@ -1,0 +1,31 @@
+{
+ "tris": 17080,
+ "params": {
+  "span": 5.6,
+  "rise": 0.62,
+  "width": 1.35,
+  "plank": 0.16,
+  "plank_gap": 0.012,
+  "deck_thick": 0.05,
+  "stringer": [
+   0.12,
+   0.22
+  ],
+  "posts": 7,
+  "post": 0.085,
+  "rail_height": 0.78,
+  "rail": [
+   0.07,
+   0.06
+  ],
+  "mid_rail": 0.36,
+  "pile_radius": 0.085,
+  "pile_depth": 0.6,
+  "bevel": 0.006,
+  "bake": 2048,
+  "cap_bake": 512,
+  "samples": 16,
+  "threads": 6,
+  "gpu": false
+ }
+}

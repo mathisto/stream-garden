@@ -1,0 +1,7 @@
+/target
+/assets/vendor/
+/.scratch/
+/shots/
+__pycache__/
+*.pyc
+/downloads/

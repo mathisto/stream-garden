@@ -1,0 +1,23 @@
+{
+ "seed": 3,
+ "height_m": 2.94,
+ "tris": 67204,
+ "bark_tris": 14116,
+ "twig_tris": 21164,
+ "needle_tris": 31924,
+ "pads": 10,
+ "counts": {
+  "main": 10,
+  "sec": 48,
+  "spur": 1205,
+  "ter": 91,
+  "tufts": 2731,
+  "whorls": 1254
+ },
+ "atlas_px": [
+  2048,
+  1024
+ ],
+ "bark_px": 1024,
+ "twig_px": 256
+}

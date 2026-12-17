@@ -1,0 +1,28 @@
+# Sakura along a river: spacing, set-back and lean
+
+We reworked the five sakura that alternated along the river into an alley: nine trees (eight in the alley, one gate tree at the bridge's far end), closer to the water, each trunk leaning over it. This note records what the sources gave us and what we chose where they were silent. Searches were short; two of the three questions (set-back and lean angle) have no published number, so those two values are our own judgment, marked as such.
+
+## What the sources say
+
+**Crowns meet over the channel.** Travel and photography guides to the Meguro River describe about 800 cherry trees, mostly Somei-Yoshino, along roughly 4 km, with branches that tilt and overlap toward the middle of the river and close into a pink tunnel ([Trip To Japan](https://www.triptojapan.com/blog/meguro-river-a-scenic-spot-for-all-seasons), [KKday](https://www.kkday.com/en-au/destination/jp-meguro-river), [Lens Tokyo](https://www.lenstokyo.com/locations/meguro-river-cherry-blossoms-promenade)). The Philosopher's Path guides give 400 to 500 cherry trees (about 300 Somei-Yoshino) over about 2 km of canal, with the branches arching overhead ([Mikoro](https://mikoro.jp/en/spots/philosophers-path), [eatmono](https://eatmono.info/kyoto-philosophers-path-guide/)). That is one tree per 4 to 5 m of path if both banks are counted, our own division of their figures. These are descriptive sources, not surveys.
+
+**Spacing.** Japanese planting guidance is explicit about mature trees. A Chiba Prefecture sakura association manual wants 8 to 10 m between Somei-Yoshino and warns that 5 to 6 m planting causes rubbing and dieback of branches ([Chiba Sakura-no-kai, PDF](https://c-green.or.jp/images/activity/sakuranokai/sakura-kanri.pdf); the Hana-no-kai manual says the same, [PDF](https://www.hananokai.or.jp/wp/wp-content/themes/hananokai/images/sakura/sakura-plant/1-9.pdf)). Real riverside rows run tighter than the manual: Fukuoka's Sewari-zutsumi has about 220 trees on 1.4 km (6 to 7 m apart), and Fuchu City's survey of an existing cherry avenue found a 5.4 m minimum and called it a problem ([Fuchu City, PDF](https://www.city.fuchu.tokyo.jp/gyosei/kekaku/kekaku/tosikiban/sakura.files/kaishuukeikaku.pdf)). So a bank row runs 5 to 10 m apart for a crown 8 to 10 m wide.
+
+**Set-back and lean.** We found neither a set-back standard (river-management rules sit in a national structure ordinance we did not chase) nor measured lean angles for Somei-Yoshino. The general phenomenon is documented: riparian trees often lean and grow branches preferentially over channels to take the light there, and shade models treat overhang as a fraction of tree height (one assumes 10 percent; field overhangs ran 4 to 11 m over eight channels) ([Wiley, Hydrological Processes](https://onlinelibrary.wiley.com/doi/10.1002/hyp.14859), [ResearchGate abstract](https://www.researchgate.net/publication/353214736_Modelled_effects_of_channel_orientation_and_tree_canopy_shape_on_average_shade_in_streams)). The usual explanation is phototropism (the open gap over the water is the bright side), but none of the sources tested it for sakura, so we treat it as plausible rather than established.
+
+## What we adopted
+
+- **Spacing 3.0 to 3.3 m along a bank.** Our trees are scale 0.47 to 0.55, so a crown is about 4.6 m wide. The manual's 8 to 10 m for a 9 m crown is about one crown width; Fukuoka and Fuchu run 0.6 to 0.8 (our arithmetic on a 9 m crown). We took 0.65 crown widths, so neighboring crowns touch and the row reads as a tunnel. Opposite banks are staggered by 1.4 m, so the trees read as loose pairs and not a mirror image.
+- **Set-back 1.15 to 1.9 m from the water's edge, down from 2.4 m.** The cut bank in our bed ends at 1.5 half-widths from the center line (about 0.6 m past the edge), so 1.15 m clears the bank face and the trunk's own width. This is our judgment, not a sourced number. A test (`trunks_stand_above_the_cut_bank`) asserts every trunk stands at least 1.65 half-widths out.
+- **Lean 10 to 17 degrees toward the water, about the trunk base**, on top of the model's own 6 to 9 degree trunk lean (which we turn toward the water too). With a lean of 15 degrees the crown center, 1.8 m up at scale 0.5, moves 0.47 m toward the river, and the crown's 2.3 m radius then reaches past the channel's center line from a trunk a little over 2.4 m from it. The lean direction is turned up to 0.4 m of skew downstream or upstream per tree so the trunks do not all point the same way.
+- **Variety.** Each tree has its own model (two exist), a yaw offset of a few percent of a turn, a scale from 0.47 to 0.55, a set-back and a lean.
+
+## What we rejected
+
+- **Spacing at the manual's 8 to 10 m.** At our scale that leaves a scatter of lone trees, not an alley, and it would put one crown over each stretch of river at most.
+- **A lean over 20 degrees.** Crowns would sweep past the center line and meet over the far bank, and the trunk would look pushed over, not grown out.
+- **Planting right at the water.** The first meter past the edge is the cut bank's face, where a trunk would stand in a slope the water undercuts.
+
+## Petals
+
+The emitter follows the lean: `petals.wgsl` tilts each crown's ellipsoid about the trunk base by the same quaternion as the model, so petals leave from where the blossom hangs. A Monte Carlo of the fall (`petals::landing_tests`, which ports the shader's spawn and fall with the mean breeze) puts the share of petals that land in the river channel at 1 percent for the old planting and 53 percent for the alley, at the same total petal count. Petals that land on water float up to 150 s against 40 s resting on the bank, so the river carries far more of the petals in play.

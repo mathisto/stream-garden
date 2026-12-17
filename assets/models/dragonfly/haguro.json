@@ -1,0 +1,237 @@
+{
+ "species": "haguro",
+ "units": "meters; glTF axes: +X head, +Y up, +Z toward the pz wings",
+ "body_length": 0.06125,
+ "wingspan": 0.0834,
+ "perch_drop": 0.00786,
+ "wing_length": {
+  "fore": 0.041,
+  "hind": 0.04
+ },
+ "tris": {
+  "body": 1768,
+  "head": 2236,
+  "abdomen": 1536,
+  "legs_flight": 2808,
+  "legs_perch": 2808,
+  "fore_pz": 300,
+  "fore_nz": 300,
+  "hind_pz": 300,
+  "hind_nz": 300
+ },
+ "pivots": {
+  "body": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "head": [
+   0.00459,
+   -0.00115,
+   0.0
+  ],
+  "abdomen": [
+   -0.00148,
+   -0.00105,
+   0.0
+  ],
+  "legs_flight": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "legs_perch": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "fore_pz": [
+   0.0013,
+   0.0,
+   0.0007
+  ],
+  "fore_nz": [
+   0.0013,
+   0.0,
+   -0.0007
+  ],
+  "hind_pz": [
+   -0.00135,
+   0.0,
+   0.0007
+  ],
+  "hind_nz": [
+   -0.00135,
+   0.0,
+   -0.0007
+  ]
+ },
+ "bounds": {
+  "abdomen": {
+   "min": [
+    -0.05236,
+    -0.00317,
+    -0.00125
+   ],
+   "max": [
+    0.00012,
+    0.00034,
+    0.00125
+   ]
+  },
+  "body": {
+   "min": [
+    -0.00198,
+    -0.00465,
+    -0.00196
+   ],
+   "max": [
+    0.00588,
+    0.0006,
+    0.00196
+   ]
+  },
+  "fore_nz": {
+   "min": [
+    -0.0099,
+    -1e-05,
+    -0.0417
+   ],
+   "max": [
+    0.00192,
+    0.00025,
+    -0.0007
+   ]
+  },
+  "fore_pz": {
+   "min": [
+    -0.0099,
+    -1e-05,
+    0.0007
+   ],
+   "max": [
+    0.00192,
+    0.00025,
+    0.0417
+   ]
+  },
+  "head": {
+   "min": [
+    0.00445,
+    -0.00246,
+    -0.00331
+   ],
+   "max": [
+    0.00889,
+    0.0008,
+    0.00331
+   ]
+  },
+  "hind_nz": {
+   "min": [
+    -0.01295,
+    -1e-05,
+    -0.0407
+   ],
+   "max": [
+    -0.00073,
+    0.00025,
+    -0.0007
+   ]
+  },
+  "hind_pz": {
+   "min": [
+    -0.01295,
+    -1e-05,
+    0.0007
+   ],
+   "max": [
+    -0.00073,
+    0.00025,
+    0.0407
+   ]
+  },
+  "legs_flight": {
+   "min": [
+    0.00242,
+    -0.00736,
+    -0.00241
+   ],
+   "max": [
+    0.00923,
+    -0.00324,
+    0.00235
+   ]
+  },
+  "legs_perch": {
+   "min": [
+    -0.00097,
+    -0.00786,
+    -0.00532
+   ],
+   "max": [
+    0.00929,
+    -0.00181,
+    0.00543
+   ]
+  }
+ },
+ "materials": {
+  "Body_haguro": {
+   "alphaMode": "OPAQUE",
+   "doubleSided": false,
+   "extensions": [
+    "KHR_materials_clearcoat"
+   ]
+  },
+  "Wing_haguro": {
+   "alphaMode": "BLEND",
+   "doubleSided": true,
+   "extensions": [
+    "KHR_materials_clearcoat",
+    "KHR_materials_specular"
+   ]
+  }
+ },
+ "images": [
+  {
+   "mime": "image/jpeg",
+   "bytes": 181180
+  },
+  {
+   "mime": "image/jpeg",
+   "bytes": 120461
+  },
+  {
+   "mime": "image/jpeg",
+   "bytes": 140134
+  },
+  {
+   "mime": "image/png",
+   "bytes": 399886
+  }
+ ],
+ "file_bytes": 1583736,
+ "tris_total": 12356,
+ "tris_body_legs_one_set": 8348,
+ "check": {
+  "rotations_identity": true,
+  "root": [
+   "haguro"
+  ],
+  "wings_pz_positive": [
+   true,
+   true
+  ],
+  "wings_nz_negative": [
+   true,
+   true
+  ],
+  "wing_thickness": [
+   0.000257,
+   0.000257
+  ],
+  "head_forward": true,
+  "abdomen_back": true
+ }
+}
