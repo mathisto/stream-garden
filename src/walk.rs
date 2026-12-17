@@ -606,6 +606,16 @@ impl Bench {
     }
 }
 
+/// A bench's seat as a solid for cloth to rest on: a capsule round `a`-`b` in the ground's
+/// plane, `radius` deep, its top at `top`.
+#[derive(Clone, Copy, Debug)]
+pub struct SeatSlab {
+    pub a: Vec2,
+    pub b: Vec2,
+    pub radius: f32,
+    pub top: f32,
+}
+
 #[derive(Resource)]
 pub struct WalkWorld {
     solids: Vec<Solid>,
@@ -614,6 +624,7 @@ pub struct WalkWorld {
     bridge: Option<Bridge>,
     pavilion: Option<Pavilion>,
     benches: Vec<Bench>,
+    seats: Vec<SeatSlab>,
     noise: ValueNoise,
 }
 
@@ -725,6 +736,7 @@ impl WalkWorld {
 
         // The pavilion: four posts and three benches.
         let mut benches = Vec::new();
+        let mut seats = Vec::new();
         let pavilion = crate::pond::azumaya_spot(bed).map(|(at, yaw)| {
             let p = Pavilion {
                 at: at.xz(),
@@ -750,6 +762,12 @@ impl WalkWorld {
                 p.at_model(1.0, -0.83),
                 0.19,
             ));
+            seats.push(SeatSlab {
+                a: p.at_model(-1.0, -0.83),
+                b: p.at_model(1.0, -0.83),
+                radius: 0.19,
+                top,
+            });
             benches.push(bench(
                 p.at_model(-0.6, -0.83),
                 p.at_model(0.6, -0.83),
@@ -761,6 +779,12 @@ impl WalkWorld {
                     p.at_model(s * 0.83, 0.9),
                     0.19,
                 ));
+                seats.push(SeatSlab {
+                    a: p.at_model(s * 0.83, -0.63),
+                    b: p.at_model(s * 0.83, 0.9),
+                    radius: 0.19,
+                    top,
+                });
                 benches.push(bench(
                     p.at_model(s * 0.83, -0.3),
                     p.at_model(s * 0.83, 0.6),
@@ -777,8 +801,14 @@ impl WalkWorld {
             bridge,
             pavilion,
             benches,
+            seats,
             noise,
         }
+    }
+
+    /// The bench seats, for cloth to rest on.
+    pub fn seats(&self) -> &[SeatSlab] {
+        &self.seats
     }
 
     /// The height the feet stand at, at `p`: the bridge's deck, the pavilion's floor, a stepping

@@ -550,3 +550,4 @@ scriptable
 tabi
 yukata
 zori
+teleports

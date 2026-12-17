@@ -34,6 +34,7 @@ mod bed;
 mod body;
 mod caustics;
 mod chime;
+mod cloth;
 mod clouds;
 mod dragonflies;
 mod edging;
@@ -44,6 +45,7 @@ mod gpu;
 mod grass;
 mod gravel;
 mod highlight;
+mod kimono;
 mod koi;
 mod koi_mesh;
 mod koi_rig;
@@ -326,8 +328,8 @@ fn parse_cli() -> Cli {
             "--tour" => {
                 args.next();
             }
-            // Read by `walk.rs`, `body.rs` and `aa.rs` from the command line themselves.
-            "--walk" | "--pose" | "--third-person" | "--follow-dragonfly" | "--aa" | "--burst" | "--fog-jitter" | "--fog-steps" | "--cas" => {
+            // Read by `walk.rs`, `body.rs`, `cloth.rs` and `aa.rs` from the command line themselves.
+            "--walk" | "--pose" | "--third-person" | "--cloth" | "--follow-dragonfly" | "--aa" | "--burst" | "--fog-jitter" | "--fog-steps" | "--cas" => {
                 args.next();
             }
             "--view" => {
@@ -498,6 +500,7 @@ fn main() {
     .add_plugins(rain::RainPlugin)
     .add_plugins(walk::WalkPlugin)
     .add_plugins(body::BodyPlugin)
+    .add_plugins(cloth::ClothPlugin)
     .add_plugins(wind::WindPlugin)
     .add_plugins(seasons::SeasonPlugin)
     .add_plugins(aa::AaPlugin)
