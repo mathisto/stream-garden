@@ -32,6 +32,7 @@ mod audit;
 mod backdrop;
 mod bed;
 mod body;
+mod bodysurf;
 mod blood;
 mod caustics;
 mod chime;

@@ -28,6 +28,7 @@
 //! [`KimonoSpec`] holds the measurements, so a second kimono (phase 7's guest) comes from the
 //! same generator with other numbers and colors.
 
+use bevy::math::Vec3A;
 use bevy::prelude::*;
 
 use crate::body::{self, Pose, Skeleton, Xf};
@@ -275,6 +276,30 @@ pub fn dress_pose(sk: &Skeleton) -> Vec<Xf> {
         turn(&mut m, b.thigh[s], hip, r);
     }
     m
+}
+
+/// The skirt's two joints, which a rig's skirt bones are: one halfway between the hips, turned by
+/// the mean of the thighs' turns from the dress pose, and one halfway between the knees, turned
+/// by the mean of the shins'. Both legs forward (sitting, kneeling) take the skirt with them,
+/// and in seiza the skirt below the knees folds back under the thighs with the shins; legs in a
+/// stride turn the joints hardly at all, so the skin does not tear the skirt apart between the
+/// legs (the second pass skinned it to each thigh, and the skinned places alone stretched the
+/// free cloth by more than half; the legs now push the cloth instead). The skirt's particles
+/// name them as slots `sk.joints()` and `sk.joints() + 1`.
+pub fn skirt_joints(sk: &Skeleton, model: &[Xf], dress: &[Xf]) -> [Xf; 2] {
+    let b = &sk.b;
+    let mean = |bones: [usize; 2]| {
+        let turn = |s: usize| model[bones[s]].q * dress[bones[s]].q.inverse();
+        let (l, mut r) = (turn(0), turn(1));
+        if l.dot(r) < 0.0 {
+            r = -r;
+        }
+        Xf {
+            p: (model[bones[0]].p + model[bones[1]].p) * 0.5,
+            q: l.slerp(r, 0.5).normalize(),
+        }
+    };
+    [mean(b.thigh), mean(b.shin)]
 }
 
 /// The body's collision spheres in a model-space pose.
@@ -628,6 +653,15 @@ impl Drape {
 
 /// Builds the walker's kimono (or any other spec) for a skeleton.
 pub fn build(spec: &KimonoSpec, sk: &Skeleton) -> Garment {
+    let surface =
+        crate::bodysurf::load_cached(sk, &crate::assets_dir().join(body::BODY_GLB)).ok();
+    build_on(spec, sk, surface.as_deref())
+}
+
+/// `build`, with the drape pushed out of the body's skin (`bodysurf`) if there is one: the
+/// spheres the drape is fitted round miss the belly, the chest beside the V and the front of the
+/// hips by up to 4 cm, and cloth draped inside the skin is held there.
+pub fn build_on(spec: &KimonoSpec, sk: &Skeleton, surface: Option<&crate::bodysurf::Surface>) -> Garment {
     let h = spec.h;
     let dress = dress_pose(sk);
     let spheres = pose_spheres(sk, &dress);
@@ -1115,8 +1149,26 @@ pub fn build(spec: &KimonoSpec, sk: &Skeleton) -> Garment {
         }
     }
     let on_sleeve: Vec<bool> = kind_of.iter().map(|&k| k == PanelKind::Sleeve).collect();
+    // Off the skin itself, not only the spheres: the drape sat up to 4 cm inside the body
+    // mesh beside the collar's V and over the thighs. The riding cloth is pushed out here, the
+    // free cloth while `relax` keeps its edges.
+    let posed = surface.map(|s| crate::bodysurf::Posed::new(s, &s.mats(&dress, Xf::default())));
+    if let Some(posed) = &posed {
+        for q in 0..np {
+            if maxd[q] <= 0.0 {
+                rest[q] = Vec3::from(posed.push_out(Vec3A::from(rest[q]), SKIN_EASE + layer[q]));
+            }
+        }
+    }
     relax(
-        &mut rest, &maxd, &on_sleeve, &particle, &bld.flat, &tris, &spheres,
+        &mut rest,
+        &maxd,
+        &on_sleeve,
+        &particle,
+        &bld.flat,
+        &tris,
+        &spheres,
+        posed.as_ref().map(|p| (p, &layer[..])),
     );
     // The band under the obi, whatever panel it is on.
     let band: Vec<bool> = (0..np)
@@ -1222,6 +1274,7 @@ fn resample(dense: &[Vec3], step: f32) -> Vec<Vec3> {
 /// as the cloth unsheared. This opens squashed free cloth out to `RELAX_FLOOR` of its pattern
 /// lengths with the parts that ride the skin held, keeping it out of the body, as garment tools
 /// sew a pattern onto a body by simulating it.
+#[allow(clippy::too_many_arguments)]
 fn relax(
     rest: &mut [Vec3],
     maxd: &[f32],
@@ -1230,6 +1283,7 @@ fn relax(
     flat: &[Vec2],
     tris: &[[u32; 3]],
     spheres: &[body::BodySphere],
+    skin: Option<(&crate::bodysurf::Posed, &[f32])>,
 ) {
     let mut links: std::collections::BTreeMap<(u32, u32), f32> = Default::default();
     for t in tris {
@@ -1242,7 +1296,7 @@ fn relax(
         }
     }
     let w = |q: u32| if maxd[q as usize] > 0.0 { 1.0f32 } else { 0.0 };
-    for _ in 0..RELAX_ROUNDS {
+    for round in 0..RELAX_ROUNDS {
         for (&(a, b), &len) in &links {
             let (wa, wb) = (w(a), w(b));
             let d = rest[a as usize] - rest[b as usize];
@@ -1263,10 +1317,24 @@ fn relax(
         for (q, r) in rest.iter_mut().enumerate() {
             if maxd[q] > 0.0 {
                 *r = push_out(*r, spheres, 0.012, 2);
+                // The skin over the last rounds only, as its lookups cost more than the spheres';
+                // not under the sleeves, which hang off the arm (pushed off its skin they let the
+                // arm 3 cm into a sleeve at 23 fps, against 1.8 cm).
+                if let Some((posed, layer)) =
+                    skin.filter(|_| round + SKIN_ROUNDS >= RELAX_ROUNDS && !sleeve[q])
+                {
+                    *r = Vec3::from(posed.push_out(Vec3A::from(*r), SKIN_EASE + layer[q]));
+                }
             }
         }
     }
 }
+
+/// The last rounds of `relax` that push the free drape off the skin too.
+const SKIN_ROUNDS: usize = 100;
+
+/// How far off the skin the drape is pushed: the cloth's collision thickness and 2 mm.
+const SKIN_EASE: f32 = 0.01;
 
 /// Rounds of `relax`, and the least share of its pattern length it leaves a free edge.
 const RELAX_ROUNDS: usize = 600;
@@ -1481,9 +1549,9 @@ fn skin_bones(
                 let over = kind[q] != PanelKind::Collar && p.y > shoulder_y - 0.04;
                 k <= 5 || k == 10 || (k == 6 + 5 * s && over)
             } else {
-                // The skirt: the hips and the thighs (not the shins: the hem hangs free of the
-                // calves rather than being dragged apart by them in a stride).
-                k < 2 || k == 8 || k == 13
+                // The skirt: the hips, the thighs and the shins, which the skirt's joints stand
+                // for below (`skirt_joints`).
+                k < 2 || k == 8 || k == 9 || k == 13 || k == 14
             };
             if !usable {
                 continue;
@@ -1548,8 +1616,25 @@ fn skin_bones(
     }
     let mut out_b = Vec::with_capacity(rest.len());
     let mut out_w = Vec::with_capacity(rest.len());
+    // Below the band the legs' weights go to the skirt's joints, each leg's to the mean of both.
+    let (hip_joint, knee_joint) = (sk.joints(), sk.joints() + 1);
     for q in 0..rest.len() {
-        let mut ws: Vec<(usize, f32)> = (0..ns).map(|k| (segs[k].0, w[q * ns + k])).collect();
+        let skirt = kind[q] != PanelKind::Sleeve && !band[q] && rest[q].y < band_top;
+        let mut ws: Vec<(usize, f32)> = Vec::new();
+        for k in 0..ns {
+            // A share left on the legs did worse than none: a skin blended between the legs
+            // and the skirt's joint still tears in a stride (with 30 % on the legs the skirt's
+            // skinned places stretched up to 425 %).
+            let bone = match k {
+                8 | 13 if skirt => hip_joint,
+                9 | 14 if skirt => knee_joint,
+                _ => segs[k].0,
+            };
+            match ws.iter_mut().find(|x| x.0 == bone) {
+                Some(x) => x.1 += w[q * ns + k],
+                None => ws.push((bone, w[q * ns + k])),
+            }
+        }
         ws.sort_by(|x, y| y.1.total_cmp(&x.1));
         ws.truncate(4);
         let total: f32 = ws.iter().map(|x| x.1).sum();

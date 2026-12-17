@@ -386,29 +386,92 @@ free cloth against the pelvis: at 144 fps it fell from 588 to 35 m/s2, at a chop
 at 23 fps from 22 to 13, and at 60 fps it is the cloth's own 30 m/s2, half of it the hem knocked by the legs.
 Standing still, the free cloth moves 4.8 mm/s RMS and 1.8 mm over 5 s. On the walk an arm goes 1.6 to 1.9 cm into
 a sleeve in the 99th-percentile frame, at the armhole under the shoulder seam and at the bag's inner corner.
-The bars, over ten minutes of scripted walking, bench sits, seiza, bows, turns and a teleport each minute: the
-cloth stays finite and restarts only on the first frame and at the ten teleports, so that bar passes; the other three
-fail. The deepest free particle went 5.0 cm into a sphere (4.7 cm before), a thigh in the skirt. Stretch now
-counts free-to-free edges only: the worst reached 131% (107% over all edges before) and in the median frame the
-worst is 37% (43%), with 6.5% of free edges past 5%; edges to the riding parts reach 55% and those between riding
-parts 43%. The peaks come from the first long stride from standing (about 88 cm, which a kimono's skirt cannot
-span), a thigh swinging into the skirt, and the skirt folding under a bow from seiza. We tried and measured:
-skinning the skirt to the pelvis alone (the median frame's worst edge went to 57%), capsules on the legs too (max
-184%), collisions every substep (4.0 cm deep, but the 99th-percentile edge rose from 93% to 111% for 0.14 ms),
-8, 10 and 24 substeps (24 changed nothing, so the stretch does not come from too few iterations; 8 cost 1.17 ms but let
-cloth 6.0 cm into a sphere), a tighter leash on the overlap (258% worst edge, against 120% with twice the room), a
-skirt 1 cm thicker (151%), and turning the sleeves' drape to hang plumb, which squashed their cells to a sixth of
-their length. The test now guards 5.5 cm, 150% and 14% of free edges past 5% in the 99th-percentile frame. Cost:
-the ten-minute test runs at 1.42 to 1.68 ms a step. In the game a 600-frame mean read 1.47 ms on a walk, but the
-three `--bench 4 --passes` runs read 1.89, 1.92 and 2.08 ms while our own builds and tests shared the CPU (frames
-took 47 to 108 ms), against 1.84 to 1.90 ms for the first pass; the 1.5 ms bar is not met. The passes' GPU time,
-14.10 ms with the kimono and 13.82 ms without, is inside the runs' spread. The red specks were skin: the kneecaps,
-whose weight is on the shins, and the chest beside the collar's V poked through the robe, and the body now hides
-both under it. Shots, the contact sheet and the comparison with the first pass are in `.scratch/cloth/phase2b/`.
-Weak points: in seiza the sleeves cover more of the arms than before, but the forearms still show through gaps
-in the sleeves' inner side and a patch of knee shows through the skirt; a stride parts the looser overlap to the
-knee, and from behind the calf can show under the back hem; standing, the first-person view sees the obi and the
-feet but little robe; the upper back reads puffy.
+The second pass closed one of the four bars over ten minutes of scripted walking, bench sits, seiza, bows,
+turns and a teleport each minute: the cloth stayed finite and restarted only on the first frame and at the ten
+teleports. The deepest free particle went 5.0 cm into a sphere, the median frame's worst free-to-free edge
+stretched 37% and the worst 131%, and the kimono cost 1.89 to 2.08 ms a step in the game. Its weak points: in
+seiza the forearms showed through gaps in the sleeves and a patch of knee through the skirt; a stride parted the
+looser overlap to the knee; from behind the calf could show under the back hem; standing, the first-person view
+saw the obi and the feet but little robe; the upper back read puffy. Shots and the comparison with the first pass
+are in `.scratch/cloth/phase2b/`.
+
+**Phase 2, third pass.** We measured against the body itself rather than the spheres. `src/bodysurf.rs` loads the
+skin of `body.glb`, welds its UV seams (9,740 vertices to 8,792) and keeps a 1 cm grid in the bind pose that
+names the nearest vertex of any point. A posed point is mapped back into the bind pose through one bone at a
+time; the vertices that bone weighs at 0.1 or more are skinned to the pose, and their tangent planes give the
+signed distance (Hoppe et al., SIGGRAPH 1992, in the nearest-point form of Unreal Chaos Cloth's skinned level
+sets, <https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/ChaosCloth/FSkinnedLevelSetCollisionData>).
+Measured that way, the second pass left free cloth 4.7 cm under the skin in the median frame, 14 cm in the
+99th-percentile frame and 16.5 cm at worst: the upper front skirt against a thigh, the back skirt against the
+calves, and seiza, where the skinned calf and thigh run into each other. A rigid signed-distance grid per bone,
+which we built first, puts phantom limbs past every bent joint and has no inside at the cut ends, so we dropped
+it; Macklin et al.'s local optimization against a signed distance field (SCA 2020,
+<https://di.ku.dk/english/research/groups/simulation/research-results/local-optimization-for-robust-signed-distance-field-collision/>)
+needs such a field and was not tried. Colliding the cloth with the skin surface (`RILL_CLOTH_SKIN=1`) brought the
+median frame's depth to 3.5 cm, but the 99th-percentile frame stayed at 14 to 15 cm and the worst rose to 17.5
+to 19.9 cm; the median frame's worst edge stretched 52 to 55% (40% on the spheres) and the worst 188 to 214%,
+and a step cost about twice as much (3.2 to 3.9 ms on one thread against 1.6 to 1.9 ms). The spheres stay the
+collider. The surface now dresses the robe instead: the drape sat up to 4 cm inside the mesh beside the
+collar's V and over the thighs, and `kimono::build` pushes the riding cloth off the skin before `relax` and the
+free cloth outside the sleeves during its last 100 rounds. That leaves 8 hanging sleeve particles inside the
+skin, 1.8 cm at most, and every free edge at 0.90 of its pattern length or more.
+
+The skinned places alone, before the cloth moves, were where much of the stretch came from. With the skirt
+skinned to the thighs, the skirt's worst link between skinned places stretched 142% in the median frame, 340%
+in the 99th-percentile frame and 518% at worst, with 35% of its links past 5%. A rig gives a skirt its own
+bones for this, and `kimono::skirt_joints` adds two: one between the hips that turns by the mean of the
+thighs' turns from the dress pose, and one between the knees that turns by the mean of the shins'. The skirt's
+leg weights go to them. Its skinned places then stretch 14% in the median frame and 85% at worst, with 6.7% of
+links past 5%, and the cloth's own worst edge fell from 116% to 61% in the 90th-percentile frame and from 132%
+to 90% in the 99th. The joints cost sphere depth, since the thighs now push into a skirt that no longer follows
+them: 6.2 cm at worst against 4.7 cm. Links whose two ends keep within 6 cm of their skinned places, where the
+skin's stretch is forced on the cloth, stretch 47% in the median frame and 95% at worst on the skin alone. The
+sleeve's armhole seam rides the trunk beside sleeve cloth that rides the arm and stretches 380% between them,
+but that cloth is free on a 25 cm leash. The 5% bar therefore asks the cloth to be tighter than its own skinned
+places, and it is not a fair bar until the held places stretch less than 5%, which needs a rest pose and
+weights fitted per region of the robe rather than per bone segment.
+
+The bars over the same ten minutes, the second pass's figure in parentheses. Finite, with restarts only on the
+first frame and at the ten teleports: pass (pass). Under 2 cm inside the body: fail, 6.2 cm into a sphere
+(5.0 cm); under the real skin 4.4 cm in the median frame (4.7 cm) and 13.2 cm at worst (16.5 cm).
+Free-to-free edges under 5%: fail, the median frame's worst edge 38.5% (37%), the 99th-percentile frame's 90%
+(84 to 90% in our reruns), the worst 111% (131%), and 6.0% of free edges past 5% in the median frame (6.5%).
+Cost under 1.5 ms: fail, a median of 2.27 ms a step over three `--bench 4 --passes` runs standing
+(2.21, 2.27 and 2.27 ms) against 2.28 ms for the second pass (2.18, 2.28 and 2.37 ms), alternated, while
+Satisfactory and other lanes held the machine (frames took 53 to 142 ms). The cloth steps on the main thread,
+so that figure is both the main thread's time and the total. Standing still, the free cloth moves 4.0 mm/s RMS (4.8 mm/s). Arms stay in the sleeves: 2.0, 1.8 and 1.8 cm
+deep at 60, 144 and 23 fps (1.9, 1.6 and 1.7 cm), inside the test's 3 cm; pushing the sleeves' drape off the
+arm's skin as well let the arm 3.0 cm in at 23 fps, so the sleeves keep the spheres' drape. The walk's free
+cloth jolts about a fifth more against the pelvis, 36 m/s2 RMS at 60 fps (30), as the hem now meets legs it no
+longer follows. `cargo test --release`
+passes and clippy shows the four old warnings. The ten-minute test now guards 6.5 cm, 150%, 15.5% of free edges
+past 5% in the 99th-percentile frame, and the skirt's skinned places under 100%.
+
+We tried and measured in this pass, each over the ten minutes: colliding with the skin (above); one more
+contact pass at the end of each colliding substep (2.8 cm into a sphere, but the median frame's worst edge rose
+to 155% and the worst to 408%); keeping 30 or 50% of the legs' weight on the skirt beside its joints (the skirt's
+skinned places stretched up to 425 and 835%, and the cloth's 99th-percentile edge was 120 and 109%); and
+smoothing the weights over 40 rounds instead of 10 (the sleeves' skinned places reached 536% and the
+99th-percentile edge 117%). From the second pass: skinning the skirt to the pelvis alone (the median frame's
+worst edge went to 57%), capsules on the legs too (max 184%), collisions every substep (4.0 cm deep, but the
+99th-percentile edge rose from 93% to 111% for 0.14 ms), 8, 10 and 24 substeps (24 changed nothing, so the
+stretch does not come from too few iterations; 8 cost 1.17 ms but let cloth 6.0 cm into a sphere), a tighter
+leash on the overlap (258% worst edge, against 120% with twice the room), a skirt 1 cm thicker (151%), and
+turning the sleeves' drape to hang plumb, which squashed their cells to a sixth of their length. We did not try
+self-collision for seiza's folds or a layered overlap: the deepest particles in seiza sit where the skinned
+calf and thigh overlap each other, which neither would fix. On cost, the riding particles were already out of the
+solve (links between two of them are dropped and the prediction skips them), the positions were already
+`Vec3A`, and each particle already tests only the spheres its bone group can reach (1 to 3 on average). Running
+the per-particle pass on rayon's four solver threads cost more in the game than it saved (a standing shot read
+4.3 ms a frame against the second pass's 2.8 ms), so it stays serial. We did not try stepping the cloth on
+`AsyncComputeTaskPool` a frame behind: it would take the cost off the main thread but not lower the total.
+Shots and the comparison with the second
+pass are in `.scratch/lanes/kimono3/` (`compare.png`, `shots/`). On the sheet, the side walk shows a fleck
+of leg at the front opening where the second pass showed a streak from the thigh to the hem; seiza at the pond
+no longer shows a knee through the skirt; the skirt lies smooth over the thighs in seiza's first-person view,
+where the second pass had crumpled panels standing up; and standing in first person shows the robe below the
+obi. Weak points: from behind, the stride kicks the back hem up over the calf, since the hem no longer follows
+the legs; the upper back still reads puffy; the chest still shows in the collar's V in seiza.
 
 **2026-12-17, phase 5 (the blood river).** Built in a lane beside phases 1 and 2; the details are in
 `2026-12-17-blood-river.md`. The river carries a blood fraction on the CPU and the GPU in flux form with Zalesak's limiter, since a semi-Lagrangian
