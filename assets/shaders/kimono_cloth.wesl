@@ -32,6 +32,15 @@
 //   the blood each texel holds and from how far it has oxidized toward brown; the stain sits in
 //   the fibers, under the wet veil and the grains. Alpha is how much of it is still liquid,
 //   which makes it a little glossier.
+// * Weave (`src/cloth_weave.rs`): a scanned fabric's tangent-space normal, its brightness over
+//   its mean and its roughness less its mean, repeated at the scan's real size (`weave.xy`
+//   repeats per UV unit). The brightness multiplies the robe's own color, so a white or dyed
+//   robe keeps its color and takes only the weave's light and shade. The mesh has no tangents
+//   (the solver moves it every frame), so the normal is bent in a frame built from screen
+//   derivatives of the position and the weave's UV (Schueler, "Normal Mapping Without
+//   Precomputed Tangents", 2013). The map has a mip chain, whose averaged x and y flatten the
+//   relief as the threads shrink below a pixel. Wet, the relief flattens (water swells the
+//   threads and fills the gaps) and darkens with the wet veil; grains cover it.
 //
 // The maps share the pattern's UV atlas (`kimono.rs`): every panel is its own rectangle, so a
 // texel never straddles two panels.
@@ -54,6 +63,12 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(105) var blood_samp: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(106) var grit_map: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(107) var grit_samp: sampler;
+// x, y: repeats of the weave per UV unit; z: normal and w: brightness scales.
+@group(constants::MATERIAL_BIND_GROUP) @binding(108) var<uniform> weave: vec4<f32>;
+// x: roughness scale; y: the share of the relief soaked cloth keeps.
+@group(constants::MATERIAL_BIND_GROUP) @binding(109) var<uniform> weave_b: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(110) var weave_map: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(111) var weave_samp: sampler;
 
 // The garden's crushed granite (linear): the mean of its color texture, measured.
 const GRIT: vec3<f32> = vec3(0.30, 0.28, 0.24);
@@ -76,6 +91,26 @@ fn grain_hash(p: vec2<f32>) -> f32 {
     return fract((r.x + r.y) * r.x);
 }
 
+// The weave's normal map bent onto the surface normal `n` at `p`, with the map's UV `uv`; its
+// tilt scaled by `strength`. The tangent frame comes from screen derivatives; the map's +y
+// points toward the image's top, that is, against v.
+fn weave_normal(n: vec3<f32>, p: vec3<f32>, uv: vec2<f32>, m: vec2<f32>, strength: f32) -> vec3<f32> {
+    let dp1 = dpdx(p);
+    let dp2 = dpdy(p);
+    let duv1 = dpdx(uv);
+    let duv2 = dpdy(uv);
+    let dp2perp = cross(dp2, n);
+    let dp1perp = cross(n, dp1);
+    let t = dp2perp * duv1.x + dp1perp * duv2.x;
+    let b = dp2perp * duv1.y + dp1perp * duv2.y;
+    let scale = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
+    let xy = m * 2.0 - 1.0;
+    // The mip-averaged tilt keeps its z, so a blurred weave reads as flatter cloth.
+    let z = sqrt(max(1.0 - dot(xy, xy), 0.0));
+    let local = xy * strength;
+    return normalize(t * scale * local.x - b * scale * local.y + n * z);
+}
+
 fn wet_albedo(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
     let sl = a / max(1.0 - a, vec3(0.02)) * MATCH;
     let r = sl / (1.0 + sl);
@@ -89,6 +124,9 @@ fn fragment(
     @builtin(front_facing) is_front: bool,
 ) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
+    // The weave, sampled and differentiated here, before any branch.
+    let wuv = in.uv * weave.xy;
+    let wv = textureSample(weave_map, weave_samp, wuv);
     let wmap = textureSample(wet_map, wet_samp, in.uv);
     // Saturation to looks: water in the fibers already darkens; capillary water (0.45 to 0.8 of
     // the cotton's capacity) does the rest.
@@ -107,6 +145,14 @@ fn fragment(
     let shade = mix(1.0, select(0.6 + 0.8 * h2, 0.15, h2 < 0.125), fine);
 
     var col = pbr_input.material.base_color.rgb;
+    // The weave's light and shade on the robe's own color, under the stains, the water and the
+    // grains.
+    col *= max(1.0 + weave.w * (2.0 * wv.b - 1.0), 0.0);
+    pbr_input.N = weave_normal(
+        pbr_input.N, in.world_position.xyz, wuv, wv.rg,
+        weave.z * mix(1.0, weave_b.y, wet) * (1.0 - grit));
+    pbr_input.material.perceptual_roughness = clamp(
+        pbr_input.material.perceptual_roughness + weave_b.x * (wv.a - 0.5), 0.3, 1.0);
     if !blood_view {
         col *= 1.0 - bmap.rgb;
     }

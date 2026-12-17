@@ -1526,6 +1526,18 @@ pub struct KimonoExt {
     #[texture(106)]
     #[sampler(107)]
     pub grit_map: Handle<Image>,
+    /// The weave (`cloth_weave.rs`): x, y: repeats of its map per UV unit; z: normal and w:
+    /// brightness scales.
+    #[uniform(108)]
+    pub weave: Vec4,
+    /// x: the weave's roughness scale; y: how much of its relief soaked cloth keeps.
+    #[uniform(109)]
+    pub weave_b: Vec4,
+    /// The weave's map: normal x and y, brightness over its mean (halved), roughness less its
+    /// mean (plus 0.5); with its mip chain.
+    #[texture(110)]
+    #[sampler(111)]
+    pub weave_map: Handle<Image>,
 }
 
 impl MaterialExtension for KimonoExt {
@@ -1700,6 +1712,9 @@ struct ClothTiming {
 // Wet cloth clinging to the body (phase 3, `src/cloth_cling.rs`).
 #[path = "cloth_cling.rs"]
 mod cling;
+// The kimono's woven surface (`src/cloth_weave.rs`).
+#[path = "cloth_weave.rs"]
+mod weave;
 
 pub struct ClothPlugin;
 
@@ -1711,6 +1726,7 @@ impl Plugin for ClothPlugin {
         }
         app.add_plugins(MaterialPlugin::<KimonoMaterial>::default())
             .init_resource::<ClothTiming>()
+            .add_systems(Startup, weave::load_weave)
             .add_systems(
                 Update,
                 (dress_walker, step_kimonos, hide_covered_skin)
@@ -1793,6 +1809,7 @@ fn dress_walker(
     mut images: ResMut<Assets<Image>>,
     mut poses: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     assets: Res<AssetServer>,
+    weave: Res<weave::Weave>,
 ) {
     for (e, body) in &bodies {
         if body.joints.is_empty() {
@@ -1833,6 +1850,7 @@ fn dress_walker(
         .with_inserted_indices(Indices::U32(g.tris.iter().flatten().copied().collect()));
         let mesh = meshes.add(mesh);
         let map = |images: &mut Assets<Image>| images.add(blank_map(1, 1));
+        let (weave_a, weave_b) = weave.uniforms(g.atlas);
         let material = cloth_mats.add(ExtendedMaterial {
             base: StandardMaterial {
                 base_color: spec.cloth,
@@ -1851,15 +1869,19 @@ fn dress_walker(
                 wet_map: map(&mut images),
                 blood_map: map(&mut images),
                 grit_map: map(&mut images),
+                weave: weave_a,
+                weave_b,
+                weave_map: weave.image.clone(),
             },
         });
         info!(
-            "cloth: kimono of {} particles, {} triangles, {} seams, a {}x{} texel atlas; cut in {:.1} ms",
+            "cloth: kimono of {} particles, {} triangles, {} seams, a {}x{} texel atlas, {:?} weave; cut in {:.1} ms",
             cloth.particles(),
             g.tris.len(),
             g.seams.len(),
             g.atlas.x,
             g.atlas.y,
+            weave.kind,
             t0.elapsed().as_secs_f64() * 1e3
         );
         commands.spawn((

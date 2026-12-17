@@ -687,3 +687,39 @@ can become a `WoundSpec` at the blade's contact point in the body's rest frame, 
 (today it runs once, on the command line's wounds, when the body first appears), the cloth will need its own slit, and `fall_drops` already
 knows where each drop meets the ground, so a stain map on `gravel::Field` can take those drops beside the books'
 total.
+
+**2026-12-17, the kimono's weave.** Up close the robe was one flat color and read as plastic. `src/cloth_weave.rs`
+now gives it a scanned weave, chosen with `--weave linen|fabric036|fabric122|none` (linen by default). Each weave is
+one 1024 px RGBA8 map, linear, made by `tools/weave_maps.py`: the tangent-space normal's x and y, the weave's
+brightness over its mean, and its roughness less its mean. The shader multiplies the brightness into the robe's own
+color, so a white or dyed robe keeps its color and takes only the weave's light and shade, and it bends the normal in
+a frame built from screen derivatives, since the solver moves the mesh every frame and the mesh has no tangents. The
+atlas's texels are 4 mm of cloth, so the map repeats at its real size: Rough Linen's 27 cm tile, 18 by 14 threads a
+centimeter. ambientCG gives no size for Fabric 036; it has about 90 yarns across its tile against about 430 across
+Rough Linen's, and as a heavy cotton of 9 yarns a centimeter that makes 10 cm. Fabric 122 has about 4.2 px a
+thread across; as raw cotton of 24 threads a centimeter, the 2048 px square we cut from its middle covers 20.5 cm.
+Its map is made with plain filters only, as its terms require: an offset and a variance-keeping cross-fade over
+96 px make it tile, a luminance high-passed at 12 px gives a height, and a Sobel normal of that height is scaled to
+Rough Linen's RMS slope of 0.121. It lives in the gitignored `assets/vendor/cloth/`, and without it the robe falls
+back to plain cloth with a warning. At 1024 px the linen's texel is 0.26 mm; from 0.5 m one screen pixel covers
+0.46 mm (a 45 degree view, 900 px high), so a 2K map would only show closer than about 0.28 m.
+
+Bevy builds no mips for a PNG, so the map's chain is built when it loads (2 x 2 box averages, 11 levels, 20 ms at
+startup, 5.6 MB on the GPU) and sampled trilinear with 16x anisotropy. The averaged normal shortens as the threads
+blur, so the relief fades to flat cloth with distance. Wet cloth keeps 0.6 of the relief and grains hide it; the
+stain, the wet veil and the sand all draw over the weave as before.
+
+The check for shimmer renders the standing figure at 4 m twice on the same frame with the camera 0.02 degrees
+higher in the second, about a pixel of pan, and measures the high-passed change over the robe's interior. Plain
+cloth reads 0.27 thousandths, linen 0.31, fabric036 2.0, fabric122 1.9, and linen without its mips
+(`RILL_WEAVE_MIPS=0`) 18.3: the mips take the shimmer away. Three `--bench 4 --passes` runs each way at the 1.5 m
+framing, alternated, read frame times of 38.0, 37.4 and 37.2 ms with linen against 38.4, 37.5 and 37.7 ms plain, and
+the main opaque pass 1.56, 1.43 and 1.60 ms against 1.44, 1.57 and 1.82 ms, so the cost is inside the runs' spread.
+
+Linen wins (`.scratch/cloth/fabric/sheet.png`; the tools there take the shots again). At 0.5 m it shows crossing
+threads and slubs; at 1.5 m it adds a faint grain. At 4 m none of the three differs from plain cloth. Fabric
+036's coarser yarn reads as scratchy streaks up close and as a mottled, dirty robe at 1.5 m. Fabric 122 is the
+most like real cotton up close, but faint, and it cannot be shipped. Weak points: the solver shears the cloth
+within its 3.5 cm triangles, so the threads kink at triangle edges where the drape is pulled hardest; the weave
+breaks at every panel seam, as a real seam breaks it; Fabric 036's size is an estimate; and Fabric 122's
+cross-fade leaves a faint blurred cross where the two layers of the tile overlap.

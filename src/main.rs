@@ -345,7 +345,7 @@ fn parse_cli() -> Cli {
                 args.next();
             }
             // Read by `walk.rs`, `body.rs`, `cloth.rs`, `wet.rs` and `aa.rs` from the command line themselves.
-            "--walk" | "--walk-pause" | "--walk-look" | "--dry-scale" | "--wet-lapse" | "--pose" | "--third-person" | "--third-frame" | "--cloth" | "--follow-dragonfly" | "--aa" | "--burst" | "--fog-jitter" | "--fog-steps" | "--cas" => {
+            "--walk" | "--walk-pause" | "--walk-look" | "--dry-scale" | "--wet-lapse" | "--pose" | "--third-person" | "--third-frame" | "--cloth" | "--follow-dragonfly" | "--aa" | "--burst" | "--fog-jitter" | "--fog-steps" | "--cas" | "--weave" => {
                 args.next();
             }
             "--view" => {

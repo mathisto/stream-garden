@@ -16,12 +16,17 @@ from them by a script in `tools/` and committed under `assets/`. The rocks, text
 | ambientCG Fabric 082 A, 2K JPG zip | <https://ambientcg.com/view?id=Fabric082A> | CC0 1.0 | 2026-12-17 | `downloads/ambientcg-Fabric082A/` | Candidate for the kimono's weave |
 | ambientCG Fabric 036, 2K JPG zip | <https://ambientcg.com/view?id=Fabric036> | CC0 1.0 | 2026-12-17 | `downloads/ambientcg-Fabric036/` | Candidate for the kimono's weave |
 | ambientCG Fabric 019, 2K JPG zip | <https://ambientcg.com/view?id=Fabric019> | CC0 1.0 | 2026-12-17 | `downloads/ambientcg-Fabric019/` | Set aside: a knit, not a woven cloth |
+| `assets/textures/cloth/weave_linen.png` | Made here from Poly Haven "Rough Linen" (color, OpenGL normal, roughness) by `tools/weave_maps.py`: the 2K maps averaged 2 x 2 to 1024 px, packed as normal x and y, brightness over a 3 cm local mean, and roughness less its mean, in one linear RGBA PNG | CC0 1.0 | 2026-12-17 | `assets/textures/cloth/` | The kimono's weave, the default (`src/cloth_weave.rs`), a 27 cm repeat |
+| `assets/textures/cloth/weave_fabric036.png` | Made here from ambientCG Fabric 036 (color, OpenGL normal, roughness) by `tools/weave_maps.py`, the same way | CC0 1.0 | 2026-12-17 | `assets/textures/cloth/` | `--weave fabric036`, a 10 cm repeat (estimated from its thread count) |
 
 Texturelabs' "Fabric 122" (<https://texturelabs.org/textures/fabric_122/>) was also considered. Its terms
 (<https://texturelabs.org/terms/>) allow use in a game sold as a game, but forbid redistributing the texture, shipping it
 where a player could extract it, and using it to assist AI image generation, so it would need packed assets. We prefer
 the CC0 sets above. The owner fetched the large JPG (4240x2828) on 2026-12-17 for comparison; it is in
-`downloads/texturelabs-fabric_122/` with its terms in `LICENSE.txt`, and nothing made from it is committed.
+`downloads/texturelabs-fabric_122/` with its terms in `LICENSE.txt`, and nothing made from it is committed. `tools/weave_maps.py` makes a weave map from it with
+plain image filters only (offset and cross-fade for the tiling, a high-passed luminance height, a Sobel normal), as
+the terms rule out AI processing, and writes it to the gitignored `assets/vendor/cloth/weave_fabric122.png`; without
+that file `--weave fabric122` falls back to plain cloth.
 
 ## Why MakeHuman over Quaternius
 
