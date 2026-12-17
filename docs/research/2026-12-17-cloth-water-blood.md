@@ -421,3 +421,72 @@ grade's rod vision. On the GPU the blood passes take 0.045 ms a substep (0.18 ms
 0.09 ms in play) and the shading no measurable time. Phase 6 bleeds into the water through
 `blood::BloodSources::bleed` and `pour`. The night shots are a partial pass: making the unlit
 channel read red would need an exception in the night grade or light that never reaches the water.
+
+**2026-12-17, phase 3 (wading and wetness).** Built beside the kimono lane in new modules, `src/wade.rs`,
+`src/wet.rs` and `src/cloth_cling.rs`, with one `mod` line in `cloth.rs`. Wading replaces `WADE`. The pace falls as
+1 / (1 + depth / 0.5 m), so knee-deep water halves it as the plan asks. Water deeper than 0.65 m, mid-thigh on the
+1.75 m body, stops the walker, and so does a depth times speed over 0.6 m2/s, the low end of what people kept their
+feet in when tested in floodwater (Abt et al. 1989; Jonkman and Penning-Rowsell 2008,
+`doi:10.1111/j.1752-1688.2008.00217.x`). Each leg that crosses the river's surface becomes a disc of 6 to 8.5 cm in the
+shallow-water solver, on the CPU in `sim.rs` and on the GPU in `swe_wade.wgsl`, a copy of the blood-river shader that
+`gpu.rs` now runs. Faces inside the disc take the leg's velocity (a Brinkman penalty), and water running past it
+makes foam. In a test a leg stands in a 0.6 m/s current: the water behind it runs at 0.07 m/s against 0.89 m/s
+beside it, with foam of 0.30 round it and in its lee. With no walker `--gpu-check` still agrees, at 1.1e-4 m/s in u
+and 1.7e-4 in w after 240 substeps with equal volume. In the pond, footfalls and moving legs send rings through
+`ripple.rs`, and drops falling off the hem land as small plops. `cargo test --release wade_probe -- --ignored`
+prints the settled river's depth and speed every half meter, and the pond's depth, for picking wading lines.
+
+The wetness map covers the kimono's 598 by 379 texel atlas. Cloth below the water line fills to saturation; the
+line is the pond's level, or the river's height from the solver's readback at the particle. Water then moves
+through the cloth as a Richards equation with a sharp front: a capillary head that falls as the cloth fills,
+gravity, and a conductivity for capillary water (above the 45% bound in the fibers) and for free water (above
+80%). It crosses the 3,325 seam links between panels and drips off 1,574 free-edge texels. The drips gather at the
+nearest particle and fall as 0.05 g drops. Evaporation runs at a constant rate set by a thin cotton drying in 2.9
+hours, over `--dry-scale`. A ledger counts water soaked in, dripped and evaporated against what the cloth holds.
+The tests: on a flat strip the front climbs as h = a + b times the square root of t, with b2 = 1.50 mm2/s against
+the yarn's 1.54 (r2 0.99991 from 2 to 64 minutes; the capillary conductivity is calibrated to it). Hung, gravity
+holds the front under the 29 mm equilibrium: 27.3 mm after an hour, against 28.6 mm from the rise equation. A
+soaked strip dries in 175 s where the set rate gives 174 s, and the books balance to 1e-4 through a dip, a lift,
+drips and drying. In play the ledger is off by 2 to 6 mg of 130 to 160 g soaked in.
+
+The bar of a 2 to 3 cm band from a walk through the stream is met only by standing in it. With the yarn's own
+coefficient the front climbs 4.9 mm above the line in a 12 s crossing and 20.9 mm after 15 minutes standing in
+25 cm of water (both in a test on the real garment), because with gravity the rise needs about 9 minutes to reach
+2 cm. The plan's "within a minute" came from a blend fabric's sideways spread of 5 mm/s, which the yarn's
+coefficient does not support. We kept the yarn's number and added `--wet-lapse N`, which runs the cloth's water N
+times fast: the shots stand 20 s midstream at 30 times, ten minutes of wicking.
+
+Each particle's wetness sets its mass (its dry mass plus its water, twice the dry weight when soaked, at the
+plan's estimate of 1 g of water per g of cotton) and its stiffness (half when soaked), and `Cloth::cling` pulls wet
+free cloth within 4 cm of the body onto the nearest sphere, harder the wetter it is (`RILL_CLING=0` turns it off).
+The shader treats the cloth as a layer that scatters and barely absorbs. When water replaces the air between the
+fibers its scattering falls with the squared index contrast, to 0.16 of dry (fiber 1.55, water 1.33), so wet white
+cotton reflects about 0.53 over the robe's own shade, and where the map says it lies on the body, the skin's color
+comes through. It also loses its sheen, passes 0.2 more light from behind and turns glossier. Lekner and Dorf's
+water-film darkening, the model behind the plan's wet-surface sources, leaves white at 0.81 of its brightness and
+shows no skin, so we set it aside. `--wet-view` paints the map: blue for capillary water, red for free water.
+
+Cost: a substep of the wetness takes 0.6 ms on one thread over a wet hem; spread over rayon's workers it took 2.3
+ms (and 1.4 ms in chunks of 16 rows), so it runs on one. The game updates the wetness every 0.1 s, and only on the
+runs of atlas rows that hold or meet water and their neighbors. Panels sit side by side in the atlas and share
+its rows, and the folded skirt is wet 48 to 65 cm along the cloth, so standing in 38 cm of the stream an update
+works 124 of the 379 rows and costs 2.9 ms on the main thread (0.2 ms for the water line, 0.7 for the rows'
+heights, 1.3 for the step, 0.2 for the cloth, 0.04 for the skin and 0.4 for the map), down from 4.9 ms when the
+step took every row from the hem to the highest wet one. That averages 0.3 ms a frame, as a 3 ms spike every
+sixth frame; walking out and dripping, an update costs 3.2 to 3.4 ms. At `--wet-lapse 30` an update runs 12
+substeps and costs 4.7 to 5.4 ms. The cling costs 0.05 to 0.12 ms a frame and the legs 0.008 ms. Three `--bench
+4 --passes` runs each way, standing midstream against standing on the bank, read frame times of 33.6, 28.3 and
+27.6 ms against 29.9, 27.1 and 44.6 ms, and the solver's GPU pass 0.69, 0.64 and 0.48 ms against 0.78, 0.56 and
+0.49 ms, all inside the runs' spread while another lane shared the card. Shots and the contact sheet are in
+`.scratch/cloth/phase3/`; the tools there take them again. Weak points: the update's spike could move to a
+background task, or skip the dry sleeves, which share the skirt's atlas rows; in sun the wet skirt reads as a light
+gray shade more than as wet cloth; the robe itself is no obstacle in the water and floats on no current, and it hides
+the legs' wake, which at 6.25 cm cells is small; seen from behind, the wet skirt parts over a calf, with cling on
+or off, as phase 2's dry skirt did on a walk; the pond's rim stones are not solid, so a walker passes through
+them; the water line lags the river by its 0.1 s readback; first person looking down sees the water, the hands
+and the feet, while the obi hides most of the robe; and the skin shows through only where cloth comes within 2 cm
+of a body sphere. For phase 4, grit can use the same atlas and `wet::Sheet` (texel to particle, seam links and
+free edges) and read `Wetness::s` for how well grains stick; the soles' wetness is not kept yet, and belongs per
+foot in `wade::Wading`, from the depth at each footfall and a drying clock. For phase 6, blood can ride the same
+fluxes: carry a stain amount per texel, move it with the water's face, link and drip fluxes, and give it its own
+slower spread and the ledger's checks.

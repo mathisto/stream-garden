@@ -5,8 +5,8 @@
 //! the head, F swaps to the free fly camera and back, and a number key jumps to a reference
 //! camera in fly mode. E sits on a bench you stand near (and stands you up again), C kneels
 //! anywhere, and C or W rises. There is no physics engine: the feet follow the ground height with
-//! a critically damped spring, water deeper than 10 cm stops you (except on the bridge and the
-//! stepping stones), and tree trunks, lanterns, the pavilion's posts and benches and the bamboo
+//! a critically damped spring, water slows you with its depth and stops you at mid-thigh or in a
+//! current too strong to stand in (`wade.rs`), and tree trunks, lanterns, the pavilion's posts and benches and the bamboo
 //! are circles and capsules that push you aside, so you slide along them.
 //!
 //! The pure parts (gait curve, ground spring, collider slide, the sit curves) sit at the top and
@@ -16,7 +16,9 @@
 //!
 //! Scripted runs leave the camera to `--cam` and `--view` unless they ask for the walker:
 //! `--walk X0,Z0,X1,Z1` walks that line at 1.3 m/s from the first frame (at a fixed 60 steps a
-//! second, so `--after N` always lands on the same pose), and `--pose stand|sit|kneel` starts in
+//! second, so `--after N` always lands on the same pose); more points walk on through each, and
+//! `--walk-pause S` stands S seconds at each point between the first and the last,
+//! `--walk-look DEG` looks DEG below level along the way, and `--pose stand|sit|kneel` starts in
 //! that posture at `--view` (or at a default spot for the posture); `--pose bow` stands and
 //! bows (`body.rs`).
 
@@ -48,8 +50,6 @@ const KNEEL_SECONDS: f32 = 0.8;
 const KNEEL_RISE_SECONDS: f32 = 0.7;
 /// Radius of the body for collisions, meters.
 const BODY: f32 = 0.18;
-/// Water deeper than this stops the walker, meters.
-const WADE: f32 = 0.10;
 /// Mouse look, radians per dot: the same as the free camera's.
 const LOOK: f32 = 0.2 / 180.0;
 /// How far the head leans out when kneeling, meters.
@@ -367,6 +367,9 @@ pub struct Walker {
     settle: (f32, f32),
     seat: Option<Seat>,
     script: Option<(Vec2, Vec2)>,
+    /// Points still to walk to after the script's current one, and seconds left standing at it.
+    script_next: Vec<Vec2>,
+    script_wait: f32,
 }
 
 impl Walker {
@@ -444,6 +447,8 @@ impl Default for Walker {
             settle: (0.0, 0.0),
             seat: None,
             script: None,
+            script_next: Vec::new(),
+            script_wait: 0.0,
         }
     }
 }
@@ -485,7 +490,12 @@ enum Pose {
 /// `--walk` and `--pose`, read from the command line here so `main.rs` stays small.
 #[derive(Resource, Default, Clone)]
 struct WalkArgs {
-    walk: Option<[f32; 4]>,
+    /// The scripted walk's points, two or more.
+    walk: Option<Vec<Vec2>>,
+    /// Seconds to stand at each point between the first and the last.
+    pause: f32,
+    /// The scripted walk's look, degrees below level (`--walk-look`).
+    look: Option<f32>,
     pose: Option<Pose>,
 }
 
@@ -502,11 +512,17 @@ impl WalkArgs {
                         .split(',')
                         .filter_map(|x| x.parse().ok())
                         .collect();
-                    if p.len() == 4 {
-                        out.walk = Some([p[0], p[1], p[2], p[3]]);
+                    if p.len() >= 4 && p.len().is_multiple_of(2) {
+                        out.walk = Some(p.chunks(2).map(|c| Vec2::new(c[0], c[1])).collect());
                     } else {
-                        eprintln!("--walk wants four numbers: X0,Z0,X1,Z1");
+                        eprintln!("--walk wants pairs of numbers: X0,Z0,X1,Z1[,X2,Z2...]");
                     }
+                }
+                "--walk-pause" => {
+                    out.pause = args.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                }
+                "--walk-look" => {
+                    out.look = args.next().and_then(|v| v.parse().ok());
                 }
                 "--pose" => {
                     out.pose = match args.next().as_deref() {
@@ -858,8 +874,8 @@ impl WalkWorld {
         (t, s)
     }
 
-    /// Whether `p` is water too deep to walk into: the pond inside its rim stones, or the river
-    /// deeper than 10 cm. The bridge's deck and the stepping stones are dry.
+    /// Whether `p` is water too deep or too fast to wade into (`wade::too_deep`). The bridge's
+    /// deck and the stepping stones are dry.
     fn water_blocked(&self, river: &River, p: Vec2) -> bool {
         if self
             .bridge
@@ -869,19 +885,30 @@ impl WalkWorld {
         {
             return false;
         }
-        if self
-            .pond
-            .as_ref()
-            .is_some_and(|w| w.covers(p.x, p.y, -BODY - 0.02))
+        let (depth, speed) = self.wading(river, p);
+        crate::wade::too_deep(depth, speed)
+    }
+
+    /// The water at `p`: its depth over the ground the feet stand on and the current's speed.
+    /// Dry ground, the bridge and the stepping stones are (0, 0).
+    pub fn wading(&self, river: &River, p: Vec2) -> (f32, f32) {
+        if let Some(w) = self.pond.as_ref()
+            && w.covers(p.x, p.y, 0.0)
         {
-            return true;
+            return ((w.level - self.terrain(&river.bed, p)).max(0.0), 0.0);
         }
         let sim = &river.sim;
         let (i, k) = ((p.x / sim.dx).floor(), (p.y / sim.dx).floor());
         if i < 0.0 || k < 0.0 || i >= sim.nx as f32 || k >= sim.nz as f32 {
-            return false;
+            return (0.0, 0.0);
         }
-        sim.h[k as usize * sim.nx + i as usize] > WADE
+        let (i, k) = (i as usize, k as usize);
+        let h = sim.h[k * sim.nx + i];
+        if h <= 0.005 {
+            return (0.0, 0.0);
+        }
+        let (u, w) = sim.cell_velocity(i, k);
+        (h, (u * u + w * w).sqrt())
     }
 
     /// Whether the world ends here: the ring of hills 40 m out.
@@ -1058,10 +1085,12 @@ fn walk(
     if !walker.ready {
         walker.ready = true;
         fly.enabled = false;
-        let (feet_xz, yaw, pitch) = if let Some(w) = args.walk {
-            let (from, to) = (Vec2::new(w[0], w[1]), Vec2::new(w[2], w[3]));
+        let (feet_xz, yaw, pitch) = if let Some(w) = args.walk.as_ref() {
+            let (from, to) = (w[0], w[1]);
             walker.script = Some((from, to));
-            (from, yaw_of(to - from), -0.03)
+            walker.script_next = w[2..].to_vec();
+            let pitch = args.look.map_or(-0.03, |d: f32| -d.to_radians());
+            (from, yaw_of(to - from), pitch)
         } else if let Some(pose) = args.pose {
             match cli.view {
                 Some(v) => {
@@ -1247,7 +1276,7 @@ fn walk(
     let (dir, brisk) = if let Some((_, to)) = walker.script {
         let d = to - pos;
         (
-            if d.length() > 0.05 {
+            if d.length() > 0.05 && walker.script_wait <= 0.0 {
                 d.normalize()
             } else {
                 Vec2::ZERO
@@ -1267,6 +1296,13 @@ fn walk(
         )
     };
 
+    // A scripted walk turns to face where it goes next.
+    if walker.script.is_some() && dir != Vec2::ZERO {
+        let turn = angle_diff(walker.yaw, yaw_of(dir));
+        walker.yaw += turn * (1.0 - (-5.0 * dt).exp());
+    }
+    let yaw = walker.yaw;
+
     // Slope ahead: uphill slows the walker and shortens the step.
     let ahead = if walker.vel.length() > 0.1 {
         walker.vel.normalize()
@@ -1277,7 +1313,8 @@ fn walk(
     let slope = (world.floor(bed, pos + ahead * 0.4).0 - here) / 0.4;
     let uphill = slope.clamp(0.0, 0.5);
     let top = if brisk { BRISK_SPEED } else { WALK_SPEED };
-    let target = dir * top / (1.0 + 1.2 * uphill);
+    let (depth, _) = world.wading(&river, pos);
+    let target = dir * top / (1.0 + 1.2 * uphill) * crate::wade::pace(depth);
     let k = 1.0 - (-8.0 * dt).exp();
     let vel = walker.vel + (target - walker.vel) * k;
 
@@ -1378,10 +1415,19 @@ fn walk(
     walker.eye = eye;
     tf.translation = eye;
     tf.rotation = Quat::from_euler(EulerRot::ZYX, b.roll, yaw + b.dyaw, walker.pitch + b.dpitch);
-    if let Some((_, to)) = walker.script
+    if walker.script_wait > 0.0 {
+        walker.script_wait -= dt;
+    } else if let Some((_, to)) = walker.script
         && walker.feet.xz().distance(to) < 0.08
     {
-        walker.script = None;
+        // On to the next point, after the pause; or done.
+        walker.script = if walker.script_next.is_empty() {
+            None
+        } else {
+            walker.script_wait = args.pause;
+            let next = walker.script_next.remove(0);
+            Some((to, next))
+        };
     }
 }
 

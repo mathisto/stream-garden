@@ -1717,6 +1717,21 @@ fn pose_bodies(
     }
 }
 
+/// `--third-frame DIST,ELEV,AIM`, read once.
+fn third_frame() -> Option<[f32; 3]> {
+    static FRAME: std::sync::OnceLock<Option<[f32; 3]>> = std::sync::OnceLock::new();
+    *FRAME.get_or_init(|| {
+        let args: Vec<String> = std::env::args().collect();
+        let at = args.iter().position(|a| a == "--third-frame")?;
+        let v: Vec<f32> = args
+            .get(at + 1)?
+            .split(',')
+            .filter_map(|x| x.parse().ok())
+            .collect();
+        (v.len() == 3).then(|| [v[0], v[1], v[2]])
+    })
+}
+
 /// The bow carries the camera down with the head; the outside view puts the camera 3 m off;
 /// the head is drawn only when seen from outside.
 fn walker_camera(
@@ -1749,14 +1764,19 @@ fn walker_camera(
         }
         if let Some(az) = wb.third {
             // 3 m off and 12 degrees up, looking at the chest; `az` round from behind toward
-            // the walker's left.
+            // the walker's left. `--third-frame DIST,ELEV,AIM` moves it: DIST meters off, ELEV
+            // degrees up, looking at a point AIM meters over the floor (a close look at a hem).
             let chest = pose.world.point(pose.model[body.skeleton.b.chest].p);
+            let (dist, el, aim) = match third_frame() {
+                Some([d, e, a]) => (d, e, Vec3::new(chest.x, drive.root.y + a, chest.z)),
+                None => (3.0, 12.0, chest),
+            };
             let back = Vec2::new(drive.yaw.sin(), drive.yaw.cos());
             let (s, c) = az.to_radians().sin_cos();
             let dir = Vec2::new(back.x * c - back.y * s, back.x * s + back.y * c);
-            let el = 12f32.to_radians();
-            let eye = chest + Vec3::new(dir.x * el.cos(), el.sin(), dir.y * el.cos()) * 3.0;
-            **camera = Transform::from_translation(eye).looking_at(chest, Vec3::Y);
+            let el = el.to_radians();
+            let eye = aim + Vec3::new(dir.x * el.cos(), el.sin(), dir.y * el.cos()) * dist;
+            **camera = Transform::from_translation(eye).looking_at(aim, Vec3::Y);
         }
     }
 }

@@ -6,7 +6,8 @@
 //! once. After the substeps, the `pack` pass writes two textures the water material reads:
 //! surface heights for the vertex shader and flow (u, w, foam, depth) for the fragment shader,
 //! and a third, the blood fraction (`blood.rs`), which the solver carries as one more channel.
-//! The CPU solver in `sim.rs` stays as the reference; the host reads the state back a few times
+//! The walker's legs stand in the water as moving obstacles (`sim::Leg`, `wade.rs`), carried in
+//! the parameters. The CPU solver in `sim.rs` stays as the reference; the host reads the state back a few times
 //! a second for sound, the HUD and `--gpu-check`.
 
 use std::num::NonZeroU64;
@@ -34,9 +35,9 @@ use bevy::{
     shader::ShaderCacheError,
 };
 
-use crate::sim::Sim;
+use crate::sim::{Leg, Sim};
 
-const SHADER: &str = "shaders/swe_bloodriver.wgsl";
+const SHADER: &str = "shaders/swe_wade.wgsl";
 const PASSES: [&str; 10] = [
     "advect",
     "flux",
@@ -104,6 +105,8 @@ pub struct SweParams {
     a: Vec4,
     b: Vec4,
     c: Vec4,
+    /// The legs: per leg, (x, z, radius, on) then (vx, vz, 0, 0).
+    legs: [Vec4; 4],
 }
 
 impl SweParams {
@@ -120,8 +123,20 @@ impl SweParams {
                 if sim.open_sides { 1.0 } else { 0.0 },
                 sim.blood_inflow,
             ),
+            legs: leg_words(&sim.legs),
         }
     }
+
+    /// Takes the legs' new places (each frame, from `wade.rs`).
+    pub fn set_legs(&mut self, legs: &[Leg; 2]) {
+        self.legs = leg_words(legs);
+    }
+}
+
+fn leg_words(legs: &[Leg; 2]) -> [Vec4; 4] {
+    let w = |l: &Leg| [Vec4::new(l.x, l.z, l.radius, l.on), Vec4::new(l.vx, l.vz, 0.0, 0.0)];
+    let [a, b] = [w(&legs[0]), w(&legs[1])];
+    [a[0], a[1], b[0], b[1]]
 }
 
 /// Handles to the solver's GPU data, and the substeps the main world wants run.

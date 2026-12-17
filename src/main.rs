@@ -79,7 +79,9 @@ mod susuki;
 mod tour;
 mod trees;
 mod tsukimi;
+mod wade;
 mod walk;
+mod wet;
 mod wind;
 mod yozakura;
 
@@ -331,13 +333,13 @@ fn parse_cli() -> Cli {
             "--no-relief" => cli.no_relief = true,
             "--relief-gain" => cli.relief_gain = args.next().and_then(|v| v.parse().ok()),
             "--passes" => cli.passes = true,
-            // Read by `solari.rs` from the command line itself.
-            "--solari" | "--restir" | "--no-taa" => {}
+            // Read by `solari.rs` and `wet.rs` from the command line themselves.
+            "--solari" | "--restir" | "--no-taa" | "--wet-view" => {}
             "--tour" => {
                 args.next();
             }
-            // Read by `walk.rs`, `body.rs`, `cloth.rs` and `aa.rs` from the command line themselves.
-            "--walk" | "--pose" | "--third-person" | "--cloth" | "--follow-dragonfly" | "--aa" | "--burst" | "--fog-jitter" | "--fog-steps" | "--cas" => {
+            // Read by `walk.rs`, `body.rs`, `cloth.rs`, `wet.rs` and `aa.rs` from the command line themselves.
+            "--walk" | "--walk-pause" | "--walk-look" | "--dry-scale" | "--wet-lapse" | "--pose" | "--third-person" | "--third-frame" | "--cloth" | "--follow-dragonfly" | "--aa" | "--burst" | "--fog-jitter" | "--fog-steps" | "--cas" => {
                 args.next();
             }
             "--view" => {
@@ -518,6 +520,7 @@ fn main() {
     .add_plugins(caustics::CausticsPlugin)
     .add_plugins(rain::RainPlugin)
     .add_plugins(walk::WalkPlugin)
+    .add_plugins((wet::WetPlugin, wade::WadePlugin))
     .add_plugins(body::BodyPlugin)
     .add_plugins(cloth::ClothPlugin)
     .add_plugins(wind::WindPlugin)

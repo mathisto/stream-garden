@@ -97,6 +97,8 @@ pub struct Sim {
     pub blood_source: Vec<f32>,
     /// Blood that crossed the edges since the start (m^3), for the conservation checks.
     pub blood_ledger: BloodLedger,
+    /// The walker's legs where they stand in the water (`wade.rs`).
+    pub legs: [Leg; 2],
     scratch_u: Vec<f32>,
     scratch_w: Vec<f32>,
     scratch_f: Vec<f32>,
@@ -111,6 +113,41 @@ pub struct Sim {
     blood_az: Vec<f32>,
     blood_cell: Vec<[f32; 5]>,
     blood_next: Vec<f32>,
+}
+
+/// A wading leg as the solver sees it (`wade.rs`): a disc where the leg meets the water, which
+/// the water must flow round, moving with the leg. Faces inside it take the leg's velocity
+/// (Brinkman penalization: an obstacle as a region where the flow is held to the body's
+/// velocity), so a standing leg parts the current and leaves a wake, and a striding one pushes
+/// water ahead of it. `on` 0 leaves the water alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Leg {
+    /// Center, world x and z (the grid's frame), m.
+    pub x: f32,
+    pub z: f32,
+    pub radius: f32,
+    /// Velocity, m/s.
+    pub vx: f32,
+    pub vz: f32,
+    /// 0 to 1: how much of the leg is in the water (it fades as the leg lifts out).
+    pub on: f32,
+}
+
+/// Foam a leg whips up, per m/s of water past it, per second: a white collar round each shin
+/// in a current (tuned by eye; a 0.5 m/s current gives foam near 0.6, as a riffle's).
+pub const LEG_FOAM: f32 = 0.5;
+
+impl Leg {
+    /// How much a point at `(x, z)` lies inside the leg, 0 to 1, softened over `soft` meters so
+    /// a leg smaller than a cell still blocks part of it.
+    #[inline]
+    pub fn weight(&self, x: f32, z: f32, soft: f32) -> f32 {
+        if self.on <= 0.0 {
+            return 0.0;
+        }
+        let d = ((x - self.x).powi(2) + (z - self.z).powi(2)).sqrt();
+        self.on * ((self.radius + 0.5 * soft - d) / soft).clamp(0.0, 1.0)
+    }
 }
 
 /// Blood volume (m^3) that has entered and left the grid, summed over every step.
@@ -180,6 +217,7 @@ impl Sim {
             blood_inflow: 0.0,
             blood_source: vec![0.0; nx * nz],
             blood_ledger: BloodLedger::default(),
+            legs: [Leg::default(); 2],
             blood_lx: vec![0.0; (nx + 1) * nz],
             blood_lz: vec![0.0; nx * (nz + 1)],
             blood_ax: vec![0.0; (nx + 1) * nz],
@@ -621,6 +659,35 @@ impl Sim {
                 *v = face_velocity(bed, h, *v, (k - 1) * nx + i, k * nx + i, g, fric, vmax);
             }
         });
+        self.hold_legs();
+    }
+
+    /// Holds the faces inside each leg to the leg's velocity (`Leg`): the same as the GPU's
+    /// `velocity` pass in `swe_wade.wgsl`. Only the faces near a leg are visited.
+    fn hold_legs(&mut self) {
+        let (nx, nz, dx) = (self.nx, self.nz, self.dx);
+        for leg in self.legs {
+            if leg.on <= 0.0 {
+                continue;
+            }
+            let reach = ((leg.radius + dx) / dx).ceil() as isize + 1;
+            let (ic, kc) = ((leg.x / dx) as isize, (leg.z / dx) as isize);
+            for k in (kc - reach).max(0)..(kc + reach + 1).min(nz as isize + 1) {
+                for i in (ic - reach).max(0)..(ic + reach + 1).min(nx as isize + 1) {
+                    let (i, k) = (i as usize, k as usize);
+                    if i >= 1 && i < nx && k < nz {
+                        let f = k * (nx + 1) + i;
+                        let wgt = leg.weight(i as f32 * dx, (k as f32 + 0.5) * dx, dx);
+                        self.u[f] += (leg.vx - self.u[f]) * wgt;
+                    }
+                    if i < nx && k >= 1 && k < nz {
+                        let f = k * nx + i;
+                        let wgt = leg.weight((i as f32 + 0.5) * dx, k as f32 * dx, dx);
+                        self.w[f] += (leg.vz - self.w[f]) * wgt;
+                    }
+                }
+            }
+        }
     }
 
     fn update_foam(&mut self, dt: f32) {
@@ -636,6 +703,7 @@ impl Sim {
             w: &self.w,
         };
         let foam = &self.foam;
+        let legs = self.legs;
         self.scratch_f
             .par_chunks_mut(nx)
             .enumerate()
@@ -648,8 +716,17 @@ impl Sim {
                         continue;
                     }
                     let m = metrics(&v, i, k);
-                    let source = p.froude_gain * (m.froude - p.froude_start).max(0.0)
+                    let mut source = p.froude_gain * (m.froude - p.froude_start).max(0.0)
                         + p.converge_gain * (m.converge - p.converge_start).max(0.0) * m.speed;
+                    let (x, z) = ((i as f32 + 0.5) * v.dx, (k as f32 + 0.5) * v.dx);
+                    for leg in legs {
+                        let wgt = leg.weight(x, z, 2.0 * v.dx);
+                        if wgt > 0.0 {
+                            let (cu, cw) = v.cell_velocity(i, k);
+                            let rel = ((cu - leg.vx).powi(2) + (cw - leg.vz).powi(2)).sqrt();
+                            source += LEG_FOAM * rel * wgt;
+                        }
+                    }
                     let f = ((foam[c] + source * dt) * decay).min(1.5);
                     // Flush tiny values: decaying foam otherwise sinks into subnormal floats, which
                     // run about 100x slower on x86.

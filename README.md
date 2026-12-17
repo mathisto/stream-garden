@@ -36,8 +36,11 @@ turns your head, E sits on the bench you stand near and stands you up again, and
 (C or W rises). B bows, standing, sitting or kneeling. Looking down shows your own body, posed from
 code each frame (`src/body.rs`) and dressed in a white cotton kimono with a dark obi, tabi and
 zori (`src/cloth.rs`; `RILL_CLOTH=0` or `--cloth 0` leaves it off); V puts the camera 3 m behind
-you to see it from outside, and V again takes you back. Water deeper than 10 cm, trunks, lanterns and the pavilion stop you; the bridge and the
-stepping stones are dry. F swaps to the free camera (right mouse + WASD/QE flies, Shift is faster) and
+you to see it from outside, and V again takes you back. You can wade into the stream and the pond, slower the deeper
+it gets; water past mid-thigh (65 cm), or deep and fast enough to sweep you off your feet, stops you, as do trunks,
+lanterns and the pavilion; the bridge and the stepping stones are dry. Your legs part the current and ring the pond
+(`src/wade.rs`), and the robe soaks to the waterline, wicks a little above it, drips, hangs heavier and limper, darkens
+where it lies on the skin, and dries (`src/wet.rs`). F swaps to the free camera (right mouse + WASD/QE flies, Shift is faster) and
 back; a number key jumps to a reference camera and flies from there. The "Head bob" slider in the
 panel sets how far the head rises and sways with each step (`src/walk.rs`,
 `docs/research/2026-12-14-walking.md`). Each step on the raked gravel presses a footprint into it,
@@ -222,6 +225,8 @@ cargo run --release -- --view 6.2,4.7,10.7,5.8,3.4,8.6 --plop 5.5,8.7,0.06 --aft
 cargo run --release -- --cam 1 --drop 18.2,4.1,0.28 --drop 18.2,4.1,0.28 --spring 8,1 --shot shots/stack.png
 cargo run --release -- --fixed-step --after 120 --pose sit --third-person 30 --shot shots/sit.png  # the walker's body from 3 m, 30 degrees round from behind toward its left (--pose stand|sit|kneel|bow)
 cargo run --release -- --fixed-step --after 400 --pose kneel --third-person 150 --cloth 0 --shot shots/bare.png  # the same without the kimono (or RILL_CLOTH=0)
+cargo run --release -- --fixed-step --after 1750 --walk 22.5,1.6,22.5,3.8,22.5,6.4 --walk-pause 20 --wet-lapse 30 --third-person 150 --third-frame 1.5,8,0.45 --shot shots/hem.png  # wade the stream, stand 20 s midstream with the cloth's water running 30 times fast, and look at the hem from 1.5 m, 8 degrees up, aimed 0.45 m over the feet
+cargo run --release -- --fixed-step --after 1750 --walk 22.5,1.6,22.5,3.8,22.5,6.4 --walk-pause 20 --wet-lapse 30 --dry-scale 10 --wet-view --walk-look 55  # the same, drying ten times fast, the wetness map in false color (white dry, blue wicked, red free water), looking 55 degrees down
 ```
 
 Measured 2026-12-12 on the RTX 5070 Ti: the GPU matches the CPU to 1e-4 m/s after 240 substeps,
@@ -237,7 +242,7 @@ The CPU solver ran at 28 to 42 fps.
 | `src/rocks.rs` | Rock library from glTF, pressing rocks into the bed, seeded layout |
 | `src/sim.rs` | Reference shallow-water solver on the CPU, foam, flow statistics |
 | `src/gpu.rs` | GPU solver buffers, render-graph passes, state read-back |
-| `assets/shaders/swe.wgsl` | The solver passes as compute shaders, one per `sim.rs` stage; `swe_bloodriver.wgsl` is the same with the blood channel (three passes: face fluxes, low-order update, limited update) and the blood texture, and is the one `gpu.rs` runs |
+| `assets/shaders/swe.wgsl` | The solver passes as compute shaders, one per `sim.rs` stage; `swe_bloodriver.wgsl` is the same with the blood channel (three passes: face fluxes, low-order update, limited update) and the blood texture; `swe_wade.wgsl` adds the walker's legs as obstacles in the current and is the one `gpu.rs` runs |
 | `src/blood.rs` | Blood in the water: the sources (`BloodSources::bleed`, `pour`), the `--bleed`, `--bleed-pond` and `--pour` flags, the pond's own blood grid with its slow circulation, and the optical constants |
 | `assets/shaders/water_bloodriver.wesl`, `pond_bloodriver.wesl` | The river's and the pond's shaders as they now run: `water_water_rivermv_dlss.wesl` and `pond_dlss.wesl` with hemoglobin's absorption over the light's path and the red cells' scattering (hemoglobin's spectrum in 8 merged bands); water without blood renders as before |
 | `tools/blood_bands.py` | Prints the spectral band table `blood.rs` holds, from Prahl's hemoglobin spectrum and the CIE 1931 observer, and its merge into the 8 bands the blood shaders sum |
@@ -259,8 +264,10 @@ The CPU solver ran at 28 to 42 fps.
 | `src/audit.rs` | `--mesh-audit`: finds meshes whose faces point inward |
 | `src/trees.rs` | Sakura plantings (the leaning river alley) and the wind-sway material (`assets/shaders/wind_sway.wesl`, which also writes where each swaying vertex was a frame ago, for TAA) |
 | `src/wind.rs` | The garden's one wind: the breeze and the traveling gust fronts every swaying thing samples (`Wind::gust_at`, `velocity_at`), each plant's stiffness, and the wind values the karikomi's leaf cards and flowers get at load |
-| `src/walk.rs` | The walker: gait and head bob, ground following, colliders, sitting on the benches and kneeling |
-| `src/body.rs` | The walker's body: a skeleton posed from code each frame (two-bone IK onto the ground, planted feet, arm swing, standing, bench, seiza and bow postures), the head drawn only into shadows and the pond's mirror in first person, `--third-person DEG` and V, and the collision spheres along the bones (`BodyColliders`) for cloth |
+| `src/walk.rs` | The walker: gait and head bob, ground following, colliders, sitting on the benches and kneeling, the pace in water, and scripted walks (`--walk` through several points, `--walk-pause`, `--walk-look`) |
+| `src/wade.rs` | Wading: the pace against depth, the depth and speed that stop a walker, where each leg meets the water, the legs as moving obstacles in the river solver (on the CPU in `sim.rs` and the GPU in `swe_wade.wgsl`, with foam), and rings on the pond from footfalls and moving legs |
+| `src/wet.rs`, `src/cloth_cling.rs` | The robe's wetness map over the kimono's atlas: soaking below the waterline, capillary wicking (Lucas-Washburn) within panels and across seams, free water draining and dripping from low edges as drops that ring the pond, drying at a set rate (`--dry-scale`, `--wet-lapse`), and a ledger of the water; wet cloth's mass, limpness and cling to the body, and the map's channels for the shader (`--wet-view`) |
+| `src/body.rs` | The walker's body: a skeleton posed from code each frame (two-bone IK onto the ground, planted feet, arm swing, standing, bench, seiza and bow postures), the head drawn only into shadows and the pond's mirror in first person, `--third-person DEG` (placed by `--third-frame DIST,ELEV,AIM`) and V, and the collision spheres along the bones (`BodyColliders`) for cloth |
 | `src/kimono.rs` | The kimono's pattern: its panels in meters for the 1.75 m body, cut on a 3.5 cm grid with the seams sewn, the panels laid out as the texture atlas (4 mm a texel), the seam table, the drape onto the body in an A-pose, each particle's max distance and backstop from its skinned place, and the skin weights; the obi, zori and tabi; and which of the body's skin the robe hides |
 | `src/cloth.rs`, `assets/shaders/kimono_cloth.wesl` | The kimono's simulation on the CPU (XPBD at 60 Hz in 12 substeps: stretch, bending, tethers to the parts that ride the skin, max distances and backstops from the skinned places, the body's spheres, the ground and the bench, gravity, air drag and the garden's wind), its restarts after teleports and posture snaps, and its material (cotton sheen, with wetness, blood and grit maps for later phases); `RILL_CLOTH=0` or `--cloth 0` turns it off |
 | `tools/blender/body.py`, `assets/models/body/` | Builds the body (MakeHuman's mesh through MPFB 2, CC0) in Blender and exports `body.glb`; sources and licenses in `docs/ASSETS.md` |

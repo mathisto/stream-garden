@@ -1369,6 +1369,10 @@ struct ClothTiming {
     frames: u32,
 }
 
+// Wet cloth clinging to the body (phase 3, `src/cloth_cling.rs`).
+#[path = "cloth_cling.rs"]
+mod cling;
+
 pub struct ClothPlugin;
 
 impl Plugin for ClothPlugin {
