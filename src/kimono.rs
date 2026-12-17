@@ -178,6 +178,15 @@ pub struct Garment {
     pub knee: Vec<f32>,
     pub bones: Vec<[u16; 4]>,
     pub weights: Vec<[f32; 4]>,
+    /// Per particle, the skin-relative constraints of production game cloth (NvCloth's motion
+    /// constraints, Chaos Cloth's Max Distance and Backstop): how far the particle may stray
+    /// from its skinned place (0: it rides the skin, as the collar, the chest and the band
+    /// under the obi do), and how far it may sink behind that place along the skin's normal
+    /// (negative: no backstop).
+    pub maxd: Vec<f32>,
+    pub backstop: Vec<f32>,
+    /// Per particle: the drape's outward normal, for the backstop.
+    pub normal: Vec<Vec3>,
     /// Extra collision thickness: the front overlap's outer layer stands off a little more.
     pub layer: Vec<f32>,
     /// Whether each particle is on a sleeve.
@@ -215,8 +224,20 @@ impl Garment {
 // The dress pose
 // ---------------------------------------------------------------------------------------------
 
-/// Arms level, elbows straight, legs together: the pose the kimono is draped in. Built from the
-/// skeleton's rest pose (arms 45 degrees down, feet apart) by turning whole limbs.
+/// How far below level the arms are in the dress pose. Draped on level arms (a T), the sleeves
+/// and the side seams kept that shape when the arms hung, bunched at the shoulder with the
+/// forearms bare below them; draped on arms 45 degrees down (an A, the skeleton's own rest
+/// angle), the arm hangs only half as far from the drape.
+pub const ARM_DROP: f32 = std::f32::consts::FRAC_PI_4;
+/// Over how much of the sleeve's width, from the armhole, the sleeve's top fold turns from level
+/// to the arm's slope (the rest of the sleeve follows the arm).
+const SLEEVE_BEND: f32 = 0.2;
+/// How much of the fold's turn the sleeve's bag keeps below the arm: 0 hangs it plumb (a
+/// sheared drape), 1 holds it square to the arm (into the hip).
+const SLEEVE_HANG: f32 = 0.0;
+
+/// Arms `ARM_DROP` below level, elbows straight, legs together: the pose the kimono is draped in.
+/// Built from the skeleton's rest pose (arms 45 degrees down, feet apart) by turning whole limbs.
 pub fn dress_pose(sk: &Skeleton) -> Vec<Xf> {
     let mut m = sk.model.clone();
     let b = &sk.b;
@@ -240,7 +261,7 @@ pub fn dress_pose(sk: &Skeleton) -> Vec<Xf> {
         }
     };
     for (s, side) in [1.0f32, -1.0].into_iter().enumerate() {
-        let out = Vec3::X * side;
+        let out = Vec3::new(side * ARM_DROP.cos(), -ARM_DROP.sin(), 0.0);
         let sh = m[b.upperarm[s]].p;
         let r = Quat::from_rotation_arc((m[b.forearm[s]].p - sh).normalize(), out);
         turn(&mut m, b.upperarm[s], sh, r);
@@ -459,6 +480,8 @@ struct Drape {
     z_arm: f32,
     /// Sleeve radius round the arm.
     r_arm: f32,
+    /// The shoulder joint's x (dress pose, left).
+    x_sh: f32,
     /// The neck's side point and the back of the neck, left.
     n_pt: Vec3,
     bn: Vec3,
@@ -526,6 +549,10 @@ impl Drape {
         let h = self.h;
         let (sw, sa, cuff) = (self.sw as f32 * h, self.sa as f32 * h, self.cuff as f32 * h);
         let (y, e) = self.sleeve_profile(d);
+        // The profile is for a level arm, its top at `y_arm + r_arm`; the seam's top sits lower
+        // on the sloping arm, and the armhole closes up from it to the armpit, which stays put.
+        let lift = self.y_arm + self.r_arm - self.t_a.y;
+        let y = y - lift * (1.0 - crate::bed::smoothstep(0.0, sa, d));
         let (x0, zc) = self.sleeve_inner(d);
         // Pinched shut where sewn: the inner edge from the armpit down, the outer edge below the
         // cuff's opening.
@@ -534,7 +561,32 @@ impl Drape {
         let outer = (1.0 - crate::bed::smoothstep(0.0, 0.07, sw - c))
             * crate::bed::smoothstep(cuff - 0.06, cuff, d);
         let e = e * (1.0 - inner.max(outer));
-        Vec3::new(x0 + c, y, zc + zs * e)
+        let level = Vec3::new(x0 + c, y, zc + zs * e);
+        // The arm slopes down at `ARM_DROP`: the top fold leaves the armhole level and turns
+        // down onto the arm's slope over `SLEEVE_BEND`; the part of the sleeve that wraps the arm
+        // turns with the fold, and the bag below it hangs straight down from there, as cloth
+        // does (woven cloth shears easily, so the panel's columns stay plumb).
+        let phi = |s: f32| ARM_DROP * crate::bed::smoothstep(0.0, SLEEVE_BEND, s);
+        let n = 24;
+        let along = |c: f32| {
+            (0..n).fold(self.t_a, |p, k| {
+                let a = phi((k as f32 + 0.5) / n as f32 * c);
+                p + Vec3::new(a.cos(), -a.sin(), 0.0) * (c / n as f32)
+            })
+        };
+        // Past the bend the fold lies on the arm, `r_arm` over its line, so the arm runs down
+        // the middle of the sleeve and out at the cuff.
+        let perp = Vec3::new(ARM_DROP.sin(), ARM_DROP.cos(), 0.0);
+        let sh = Vec3::new(self.x_sh, self.y_arm, self.z_arm);
+        let drop = (along(SLEEVE_BEND) - sh).dot(perp) - self.r_arm;
+        let fold = along(c) - perp * (drop * crate::bed::smoothstep(0.0, SLEEVE_BEND, c));
+        let off = level - (self.t_a + Vec3::X * c);
+        let d1 = std::f32::consts::FRAC_PI_2 * self.r_arm;
+        let turn = phi(c)
+            * (SLEEVE_HANG
+                + (1.0 - SLEEVE_HANG) * (1.0 - crate::bed::smoothstep(0.5 * d1, d1 + 0.1, d)));
+        let (s, co) = turn.sin_cos();
+        fold + Vec3::new(off.x * co + off.y * s, -off.x * s + off.y * co, off.z)
     }
 
     /// The robe's armhole edge at depth `d` below the shoulder seam (front layer +1, back -1).
@@ -606,15 +658,19 @@ pub fn build(spec: &KimonoSpec, sk: &Skeleton) -> Garment {
     let n_pt = Vec3::new(neck_r, y_top, neck.z);
     let bn = Vec3::new(0.0, y_top, neck.z - neck_r);
     let ridge_len = (wb - n_neck) as f32 * h;
-    let t_y = y_arm + r_arm;
-    let t_a = Vec3::new(
-        n_pt.x
-            + (ridge_len * ridge_len - (n_pt.y - t_y).powi(2))
-                .max(0.0)
-                .sqrt(),
-        t_y,
-        z_arm,
-    );
+    // The shoulder seam's top: where the ridge from the neck's side point, `ridge_len` long,
+    // meets the top of the arm (`r_arm` over its line), the arm sloping at `ARM_DROP`.
+    let along = Vec3::new(ARM_DROP.cos(), -ARM_DROP.sin(), 0.0);
+    let over = Vec3::new(ARM_DROP.sin(), ARM_DROP.cos(), 0.0);
+    let top0 = Vec3::new(shoulder.x, y_arm, z_arm) + over * r_arm - n_pt;
+    let top0 = top0.with_z(0.0);
+    // |top0 + s along| = ridge_len, the larger root.
+    let bq = top0.dot(along);
+    let s_t = -bq
+        + (bq * bq - top0.length_squared() + ridge_len * ridge_len)
+            .max(0.0)
+            .sqrt();
+    let t_a = (n_pt + top0 + along * s_t).with_z(z_arm);
     let mut d = Drape {
         wall,
         h,
@@ -633,6 +689,7 @@ pub fn build(spec: &KimonoSpec, sk: &Skeleton) -> Garment {
         y_arm,
         z_arm,
         r_arm,
+        x_sh: shoulder.x,
         n_pt,
         bn,
         t_a,
@@ -993,6 +1050,74 @@ pub fn build(spec: &KimonoSpec, sk: &Skeleton) -> Garment {
             0.0
         };
     }
+    // Max distance and backstop, by render vertex (a welded particle takes the least).
+    let mut maxd = vec![f32::MAX; np];
+    let mut backstop = vec![0.0f32; np];
+    // How far each sleeve particle is from the armhole, along the arm.
+    let mut out_c = vec![0.0f32; np];
+    let d1 = std::f32::consts::FRAC_PI_2 * d.r_arm;
+    let sw_len = sw as f32 * h;
+    let sd_len = sd as f32 * h;
+    #[allow(clippy::needless_range_loop)] // several arrays by render vertex
+    for v in 0..nr {
+        let pn = &bld.panels[bld.vpanel[v] as usize];
+        let q = particle[v] as usize;
+        let (i, j) = (
+            (v - pn.first as usize) % pn.nu,
+            (v - pn.first as usize) / pn.nu,
+        );
+        let y = rest[q].y;
+        let (m, back) = match pn.kind {
+            // The sleeve: close to the arm along its top fold, a little freer toward the cuff,
+            // and free to swing down the bag.
+            PanelKind::Sleeve => {
+                let (c, dd) = (i as f32 * h, (j as f32 * h - sd_len).abs());
+                out_c[q] = c;
+                (
+                    0.015
+                        + 0.02 * (c / sw_len)
+                        + 0.04 * (1.0 - crate::bed::smoothstep(0.0, 0.15, c))
+                        + 0.25 * crate::bed::smoothstep(d1, sd_len, dd),
+                    // The backstop keeps the fold on the arm's top, so the arm stays in its
+                    // sleeve; the bag below it has none.
+                    0.015 + crate::bed::smoothstep(d1, d1 + 0.1, dd),
+                )
+            }
+            PanelKind::Collar if y > lo => (0.0, -1.0),
+            // The band under the obi.
+            _ if (lo + 0.02..=y_v).contains(&y) => (0.0, -1.0),
+            // Above the obi the robe rides the skin, as a game's upper garment does: a clean
+            // V, a closed overlap, and shoulders that follow the arms.
+            _ if y > y_v => (0.0, -1.0),
+            // The skirt: snug over the hips, swinging more toward the hem. The front overlap
+            // (the okumi and the front's inner edge) gets twice the room: it lies over the
+            // stride, and held closer it was torn between the thighs' skinned places (the
+            // ten-minute walk's worst edge went from 258 % to 120 % as the room doubled).
+            _ => {
+                let below = lo + 0.02 - y;
+                let mut m = 0.02 + 0.23 * crate::bed::smoothstep(0.0, 0.85, below);
+                if pn.kind == PanelKind::Okumi || (pn.kind == PanelKind::Front && i + 3 > wb) {
+                    m *= 2.0;
+                }
+                // A backstop over the hips; the lower skirt has none, so it can fold under a
+                // kneeling walker or lie on the seat however the legs turn.
+                (m, 0.03 + crate::bed::smoothstep(0.25, 0.5, below))
+            }
+        };
+        if m < maxd[q] {
+            maxd[q] = m;
+            backstop[q] = back;
+        }
+    }
+    for q in 0..np {
+        if maxd[q] <= 0.0 {
+            skin[q] = 1.0;
+        }
+    }
+    let on_sleeve: Vec<bool> = kind_of.iter().map(|&k| k == PanelKind::Sleeve).collect();
+    relax(
+        &mut rest, &maxd, &on_sleeve, &particle, &bld.flat, &tris, &spheres,
+    );
     // The band under the obi, whatever panel it is on.
     let band: Vec<bool> = (0..np)
         .map(|q| kind_of[q] != PanelKind::Sleeve && (lo..=y_v).contains(&rest[q].y))
@@ -1003,7 +1128,9 @@ pub fn build(spec: &KimonoSpec, sk: &Skeleton) -> Garment {
             links.push((particle[t[e] as usize], particle[t[(e + 1) % 3] as usize]));
         }
     }
-    let (bones, weights) = skin_bones(sk, &dress, &rest, &kind_of, &side_of, &band, y_v, &links);
+    let (bones, weights) = skin_bones(
+        sk, &dress, &rest, &kind_of, &side_of, &out_c, &band, lo, y_v, d.y_arm, &links,
+    );
 
     // Wind every panel's triangles so their faces point away from the body (mirroring turns
     // half of them round).
@@ -1023,6 +1150,15 @@ pub fn build(spec: &KimonoSpec, sk: &Skeleton) -> Garment {
         }
         let _ = k;
     }
+    let mut normal = vec![Vec3::ZERO; np];
+    for t in &tris {
+        let [a, b2, c] = t.map(|v| particle[v as usize] as usize);
+        let f = (rest[b2] - rest[a]).cross(rest[c] - rest[a]);
+        normal[a] += f;
+        normal[b2] += f;
+        normal[c] += f;
+    }
+    let normal: Vec<Vec3> = normal.iter().map(|n| n.normalize_or(Vec3::Y)).collect();
 
     Garment {
         spec: spec.clone(),
@@ -1039,6 +1175,9 @@ pub fn build(spec: &KimonoSpec, sk: &Skeleton) -> Garment {
         knee,
         bones,
         weights,
+        maxd,
+        backstop,
+        normal,
         layer,
         sleeve: kind_of.iter().map(|&k| k == PanelKind::Sleeve).collect(),
         dress,
@@ -1050,10 +1189,12 @@ pub fn build(spec: &KimonoSpec, sk: &Skeleton) -> Garment {
 /// otherwise.
 fn outward(dress: &[Xf], sk: &Skeleton, pn: &Panel, m: Vec3) -> Vec3 {
     if pn.kind == PanelKind::Sleeve {
+        // Away from the arm's line.
         let s = if pn.side > 0 { 0 } else { 1 };
-        (m - dress[sk.b.upperarm[s]].p)
-            .with_x(0.0)
-            .normalize_or_zero()
+        let sh = dress[sk.b.upperarm[s]].p;
+        let a = (dress[sk.b.hand[s]].p - sh).normalize_or(Vec3::X);
+        let rel = m - sh;
+        (rel - a * rel.dot(a)).normalize_or_zero()
     } else {
         Vec3::new(m.x, 0.0, m.z).normalize_or_zero()
     }
@@ -1074,6 +1215,62 @@ fn resample(dense: &[Vec3], step: f32) -> Vec<Vec3> {
     }
     out
 }
+
+/// Dresses the drape: the drape is made by geometry, and where it turns the cloth down the
+/// arms it squashes the sleeve's cells on the bias (to a fifth of their length on one diagonal).
+/// The solver's rest lengths are the drape's, so a squashed cell would read as stretched as soon
+/// as the cloth unsheared. This opens squashed free cloth out to `RELAX_FLOOR` of its pattern
+/// lengths with the parts that ride the skin held, keeping it out of the body, as garment tools
+/// sew a pattern onto a body by simulating it.
+fn relax(
+    rest: &mut [Vec3],
+    maxd: &[f32],
+    sleeve: &[bool],
+    particle: &[u32],
+    flat: &[Vec2],
+    tris: &[[u32; 3]],
+    spheres: &[body::BodySphere],
+) {
+    let mut links: std::collections::BTreeMap<(u32, u32), f32> = Default::default();
+    for t in tris {
+        for e in 0..3 {
+            let (u, v) = (t[e] as usize, t[(e + 1) % 3] as usize);
+            let (a, b) = (particle[u], particle[v]);
+            if a != b && (maxd[a as usize] > 0.0 || maxd[b as usize] > 0.0) {
+                links.insert((a.min(b), a.max(b)), flat[u].distance(flat[v]));
+            }
+        }
+    }
+    let w = |q: u32| if maxd[q as usize] > 0.0 { 1.0f32 } else { 0.0 };
+    for _ in 0..RELAX_ROUNDS {
+        for (&(a, b), &len) in &links {
+            let (wa, wb) = (w(a), w(b));
+            let d = rest[a as usize] - rest[b as usize];
+            let l = d.length();
+            // Only squashed cloth is opened out: a squashed rest length turns any later
+            // unsquashing into stretch, while cloth the drape stretched only rests longer. The
+            // sleeves, sheared on the bias down the arm, are walked to their pattern both ways,
+            // which unshears them smoothly instead of buckling their cells.
+            let both = sleeve[a as usize] && sleeve[b as usize];
+            let len = if both { len } else { len * RELAX_FLOOR };
+            if l < 1e-9 || (l >= len && !both) {
+                continue;
+            }
+            let corr = d * ((1.0 - len / l) / (wa + wb));
+            rest[a as usize] -= corr * wa;
+            rest[b as usize] += corr * wb;
+        }
+        for (q, r) in rest.iter_mut().enumerate() {
+            if maxd[q] > 0.0 {
+                *r = push_out(*r, spheres, 0.012, 2);
+            }
+        }
+    }
+}
+
+/// Rounds of `relax`, and the least share of its pattern length it leaves a free edge.
+const RELAX_ROUNDS: usize = 600;
+const RELAX_FLOOR: f32 = 0.9;
 
 /// Pushes a point out of the union of spheres grown by `margin`, a few rounds.
 pub fn push_out(mut p: Vec3, spheres: &[body::BodySphere], margin: f32, rounds: usize) -> Vec3 {
@@ -1238,8 +1435,11 @@ fn skin_bones(
     rest: &[Vec3],
     kind: &[PanelKind],
     side: &[i8],
+    out_c: &[f32],
     band: &[bool],
+    lo: f32,
     band_top: f32,
+    shoulder_y: f32,
     links: &[(u32, u32)],
 ) -> (Vec<[u16; 4]>, Vec<[f32; 4]>) {
     let b = &sk.b;
@@ -1268,14 +1468,22 @@ fn skin_bones(
         for (k, &(bone, next)) in segs.iter().enumerate() {
             // The sleeves ride their arm; the band under the obi the pelvis and spine; above
             // it the trunk and collarbones; below it the hips and legs.
+            // The sleeves ride their arm, and near the armhole the trunk too, so the sleeve hands
+            // over from the robe's body (which rides the trunk) to the arm without a seam in the
+            // skinning.
             let usable = if kind[q] == PanelKind::Sleeve {
-                arm(k, s)
+                arm(k, s) || k < 5
             } else if band[q] {
                 k < 2
             } else if p.y > band_top {
-                k <= 5 || k == 10
+                // Above the obi the trunk and collarbones, and outboard of the shoulder joint the
+                // upper arm too, so the shoulder seam stays on the arm as it hangs.
+                let over = kind[q] != PanelKind::Collar && p.y > shoulder_y - 0.04;
+                k <= 5 || k == 10 || (k == 6 + 5 * s && over)
             } else {
-                k < 2 || k == 8 || k == 9 || k == 13 || k == 14
+                // The skirt: the hips and the thighs (not the shins: the hem hangs free of the
+                // calves rather than being dragged apart by them in a stride).
+                k < 2 || k == 8 || k == 13
             };
             if !usable {
                 continue;
@@ -1285,6 +1493,21 @@ fn skin_bones(
             let t = ((p - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
             let d = p.distance(a + ab * t);
             row[k] = 1.0 / (d * d + 1e-4).powi(2);
+            // Outboard of the shoulder joint the upper arm takes the robe's body over, eased in
+            // across 6 cm so the skin has no seam there.
+            if kind[q] != PanelKind::Sleeve && k == 6 + 5 * s {
+                let xs = dress[b.upperarm[s]].p.x.abs();
+                row[k] *= 0.3 * crate::bed::smoothstep(xs - 0.06, xs, p.x.abs());
+            }
+            // The trunk holds the sleeve only by the armhole.
+            if kind[q] == PanelKind::Sleeve && k < 5 {
+                row[k] *= 1.0 - crate::bed::smoothstep(0.0, 0.12, out_c[q]);
+            }
+            // Just under the obi the skirt rides the hips with the band; the thighs take over
+            // lower down, so sitting does not drag the cloth under the band apart.
+            if kind[q] != PanelKind::Sleeve && !band[q] && p.y < band_top && (k == 8 || k == 13) {
+                row[k] *= crate::bed::smoothstep(0.0, 0.3, lo - p.y);
+            }
         }
         let total: f32 = row.iter().sum();
         row.iter_mut().for_each(|x| *x /= total.max(1e-12));
@@ -1305,10 +1528,12 @@ fn skin_bones(
             let near: Vec<usize> = adj[q]
                 .iter()
                 .map(|&o| o as usize)
+                // A sleeve takes its armhole's too.
                 .filter(|&o| {
                     band[o]
                         || ((kind[o] == PanelKind::Sleeve) == (kind[q] == PanelKind::Sleeve)
-                            && (rest[o].y > band_top) == (rest[q].y > band_top))
+                            || kind[q] == PanelKind::Sleeve)
+                            && (rest[o].y > band_top) == (rest[q].y > band_top)
                 })
                 .collect();
             if near.is_empty() {
@@ -1611,9 +1836,9 @@ pub fn zori(sk: &Skeleton) -> (SkinnedPart, SkinnedPart) {
 }
 
 /// The body's skin under the robe, which the robe would only clip against: the triangles of
-/// `body.glb`'s skin whose corners all ride the trunk, the upper arms or the upper thighs,
-/// below the collar's V and above the knees. Returns the glTF mesh and primitive and the skin's
-/// index list with those triangles left out. Under a robe that hugs spheres along the bones,
+/// `body.glb`'s skin whose corners all ride the trunk, the upper arms, the thighs or the
+/// kneecaps, below the collar's V (the kneecaps showed through the skirt in a stride). Returns
+/// the glTF mesh and primitive and the skin's index list with those triangles left out. Under a robe that hugs spheres along the bones,
 /// a chest or thigh that bulges past them shows through; hiding what the robe covers is what
 /// games do with clothes.
 pub fn hidden_body(
@@ -1679,6 +1904,17 @@ pub fn hidden_body(
                 .is_some_and(|r| covered_bones.contains(&r))
         })
         .collect();
+    // The shins' joints: the kneecap rides them, and the robe covers it too.
+    let shin: Vec<bool> = skin
+        .joints()
+        .map(|j| {
+            sk.names
+                .iter()
+                .position(|n| Some(n.as_str()) == j.name())
+                .and_then(region)
+                .is_some_and(|r| r == b.shin[0] || r == b.shin[1])
+        })
+        .collect();
     let node = doc
         .nodes()
         .find(|n| n.name() == Some("body"))
@@ -1711,14 +1947,15 @@ pub fn hidden_body(
     let hide: Vec<bool> = (0..pos.len())
         .map(|v| {
             // Nearly all its weight under the robe.
+            let p = pos[v];
+            let at = |m: &[bool], k: usize| m.get(joints[v][k] as usize).copied().unwrap_or(false);
             let under: f32 = (0..4)
-                .filter(|&k| covered.get(joints[v][k] as usize).copied().unwrap_or(false))
+                .filter(|&k| at(&covered, k) || (at(&shin, k) && p.y > knee - 0.03))
                 .map(|k| weights[v][k])
                 .sum();
             if under < 0.9 {
                 return false;
             }
-            let p = pos[v];
             let on_arm = joints[v].iter().zip(weights[v]).any(|(&j, w)| {
                 w > 0.5
                     && skin
@@ -1731,14 +1968,16 @@ pub fn hidden_body(
             // The collar's V shows the throat and the top of the chest in front; behind, the
             // collar stands off the nape.
             // The shoulders are covered up to the collar's top.
+            // In front the V narrows down the chest, so the skin beside it, which the robe's edge
+            // lies on and the chest's bulge pushed through, is left out too.
             let collar = if p.x.abs() > 0.09 {
                 neck.y + 0.05
             } else if p.z > neck.z {
-                neck.y - 0.17
+                neck.y - 0.17 + 1.5 * p.x.abs()
             } else {
                 neck.y - 0.08
             };
-            on_arm || (p.y > knee + 0.06 && p.y < collar)
+            on_arm || (p.y > knee - 0.03 && p.y < collar)
         })
         .collect();
     let kept: Vec<u32> = idx
@@ -1853,7 +2092,7 @@ pub(crate) mod tests {
     pub fn dump(name: &str, pos: &[Vec3], tris: &[[u32; 3]], spheres: &[body::BodySphere]) {
         use std::fmt::Write as _;
         let dir =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".scratch/cloth/phase2/dump");
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".scratch/cloth/phase2b/dump");
         std::fs::create_dir_all(&dir).unwrap();
         let mut o = String::new();
         for p in pos {
@@ -1897,6 +2136,36 @@ pub(crate) mod tests {
             );
             assert!(out / n as f32 > 0.3, "panel {k} faces in");
         }
+    }
+
+    /// The drape's edge lengths against the flat pattern's. The solver rests each edge at its
+    /// drape length, so no free edge may be squashed much below its pattern length (`relax`
+    /// opens the sleeves' bias out), or the cloth would read as stretched as soon as it hung
+    /// straight. Edges the drape stretched (round the hips under the obi) only rest longer.
+    #[test]
+    fn drape_keeps_the_pattern() {
+        let g = build(&KimonoSpec::walker(), &skeleton());
+        let mut by_panel: std::collections::BTreeMap<String, (f32, f32)> = Default::default();
+        let (mut lo, mut hi) = (f32::MAX, 0.0f32);
+        for t in &g.tris {
+            for e in 0..3 {
+                let (u, v) = (t[e] as usize, t[(e + 1) % 3] as usize);
+                let (pu, pv) = (g.particle[u] as usize, g.particle[v] as usize);
+                let r = g.rest[pu].distance(g.rest[pv]) / g.flat[u].distance(g.flat[v]);
+                let k = format!("{:?}", g.panels[g.vpanel[u] as usize].kind);
+                let w = by_panel.entry(k).or_insert((f32::MAX, 0.0));
+                *w = (w.0.min(r), w.1.max(r));
+                if g.maxd[pu] > 0.0 && g.maxd[pv] > 0.0 {
+                    (lo, hi) = (lo.min(r), hi.max(r));
+                }
+            }
+        }
+        println!("drape length / pattern length, all edges by panel: {by_panel:.2?}");
+        println!("free edges: {lo:.3} to {hi:.3}");
+        assert!(
+            lo > 0.85,
+            "free edges {lo} to {hi} of their pattern lengths"
+        );
     }
 
     #[test]

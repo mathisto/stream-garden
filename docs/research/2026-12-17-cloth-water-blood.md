@@ -362,45 +362,53 @@ tree; a bow from the bench or from seiza has only been tested in code, not shot 
 
 **2026-12-17, phase 2 (the kimono).** `src/kimono.rs` cuts the robe from a pattern sized for the 1.75 m body:
 back, front and okumi panels, two sleeves and the collar, white cotton to the ankle. Nine panels hold 3.03 m2 of
-cloth on a 3.5 cm grid; sewing the 18 seams leaves 2,592 particles and 5,008 triangles. We cut at 3 cm first
-(3,415 particles), but that cost 2.0 ms a step and 3.5 cm cost 1.6 ms. Each panel is one rectangle of the atlas, 598
-by 379 texels at 4 mm with a two-texel gutter, so no texel straddles two panels; `Garment::texel_vertex` takes a
-texel to its panel's grid vertex and so to its particle, and `Garment::seams` lists every seam's vertex pairs.
-`KimonoSpec` holds the sizes and both colors, ready for phase 7's pale robe and dark obi. The obi is a stiff band
-skinned to the pelvis and spine with its knot at the back; the zori, their thongs and the tabi are skinned to the
-feet, and the tabi are the body's own foot skin pushed out 2.5 mm. `src/cloth.rs` runs the robe on the CPU with
-small-steps XPBD at a fixed 60 Hz in 12 substeps: stiff stretch on every edge, soft bending across the grid's lines,
-tethers from each free particle to the nearest pinned one by its distance along the cloth, the body's 51 spheres,
-the ground under the walker and the bench's seat, gravity, air drag and the garden's wind. The band under the obi
-and the collar ride the skin; every other particle may stray from its skinned place by 40 cm times one minus its
-skin weight, so the trunk stays close while the sleeves and hem swing. Kneeling raises the knees' weight and loosens
-the hem's bending. An arm's sphere pushes the robe's body only outward, so cloth under a hanging arm is not pinched
-against the chest. A teleport, a sphere that jumps 30 cm in a step, or a NaN restarts the cloth from the dress pose
-and blends it to the body's pose over 45 steps. The robe hugs the spheres, and the chest and thighs bulge past
-them, so the body's skin under the robe (2,855 triangles of trunk, upper arms and upper thighs) is left out of its
-mesh. The material extends `StandardMaterial` (`assets/shaders/kimono_cloth.wesl`) with a cotton sheen, a
-transmission uniform, and wetness, blood and grit maps, 1x1 for now; `RILL_CLOTH=0` or `--cloth 0` leaves the robe
-off. Tests: the pattern's panels have their areas, matched seams have equal lengths, and the atlas rectangles are
-disjoint. Ten minutes of a scripted walk with bench sits, seiza, bows, brisk turns and a teleport each minute stay
-finite; the cloth restarts only on the first frame and at the ten teleports, and the floor holds every particle to
-within 0.4 mm. The plan's other two bars are not met. The deepest free particle went 4.7 cm into a sphere (a shin swinging
-into the skirt), and the worst edge stretched 107%; in the median frame 3.9% of edges stretch past 5% and the worst
-one by 43%. Those edges sit where colliders overlap: the arms against the chest, the thighs against the belly when
-seated, the shins against each other in a stride. We tried bending every other substep (the skirt rose), two and
-six extra stretch passes after each step (the share past 5% fell from 3.2% to 2.1%, for 0.24 ms), leash targets
-pushed out of the spheres or not, a 6 cm floor on each leash, pushing cloth out by the mean of its spheres'
-pushes, one-sided arm spheres, an obi 4 cm higher, clear of the seated thighs, and dropping bending across the
-cells' diagonals. The test now guards what the solver reaches (4.65 cm, 107%, 7.8% of edges past 5% in the
-99th-percentile frame) so that a change for the worse fails. Cost: the ten-minute test ran at 1.75 ms of CPU a
-step, and in the game a step took 1.84 to 1.90 ms, over the 1.5 ms bar; Rayon over the particles was slower
-(8.3 ms against 3.4 ms at the time), from thread wake-ups on Windows. With the walker standing, three `--bench 4
---passes` runs each way, alternated, put the passes' GPU time at a median of 17.67 ms with the kimono and 16.90 ms
-with `RILL_CLOTH=0`; the shadow pass read 3.55 ms against 3.26 ms and the opaque pass 3.87 ms against 3.59 ms
-(Satisfactory shared the card and CPU, and frames took 45 to 54 ms either way). Shots and the contact sheet are in
-`.scratch/cloth/phase2/`. Weak points: the sleeves bunch at the shoulder and leave the forearms bare, since the
-robe's side seam stays where the dress pose (arms level) put it while the arm hangs; in a brisk stride the front
-overlap can fold between the legs and the back leg can come out under the back hem; the collar rumples, and a
-little skin shows at its edge; seated, the overlap parts over the shins.
+cloth on a 3.5 cm grid; sewing the 18 seams leaves 2,592 particles and 5,008 triangles (a 3 cm grid cost 2.0 ms a
+step). Each panel is one rectangle of the atlas, 598 by 379 texels at 4 mm with a two-texel gutter;
+`Garment::texel_vertex` takes a texel to its particle and `Garment::seams` lists every seam's vertex pairs.
+`KimonoSpec` holds the sizes and both colors for phase 7. The obi is a stiff band skinned to the pelvis and spine;
+the zori and tabi are skinned to the feet. `src/cloth.rs` runs the robe on the CPU with small-steps XPBD at a fixed
+60 Hz in 12 substeps. The first pass let each particle stray up to 40 cm from its skinned place by its skin weight,
+dressed the robe with the arms level, and in play the sleeves bunched at the shoulders over bare forearms; the owner
+saw the cloth jump about on a walk and the arms come through it. The second pass replaced the leash with NvCloth's
+and Chaos Cloth's skin-relative constraints: each particle keeps within a max distance of its skinned place and no
+deeper than a backstop behind it along the skin's normal. The collar, the band under the obi and the robe above it
+have a max distance of 0 and ride the skin, which gives a clean V and a closed overlap; the sleeve's fold keeps
+within 3.5 to 5.5 cm of the arm and its bag swings up to 30 cm; the skirt has 2 cm at the hips and 25 cm at the hem,
+the front overlap twice that. The robe is now dressed with the arms 45 degrees down, so a hanging sleeve covers the
+upper arm and half the forearm; the drape is relaxed toward the pattern where it squashed the sleeves on the bias,
+and every edge rests at its dressed length. Skinned places are pushed out of the spheres, the ground and the seat;
+the arms collide as tapered capsules from sphere to sphere rather than a run of three spheres with gaps between.
+The jump came from the game's frames, which the cloth ignored: a frame long enough for two or three steps ran
+them all to the frame's pose, and between steps the whole robe was carried rigidly with the skin and snapped back
+at the next step. `cloth::Player` now ends each step at the body's pose for its own moment and draws the free
+cloth blended between its last two steps. A new test measures it on a 0.7 m/s walk, as the RMS acceleration of the
+free cloth against the pelvis: at 144 fps it fell from 588 to 35 m/s2, at a choppy 30 to 50 fps from 42 to 18,
+at 23 fps from 22 to 13, and at 60 fps it is the cloth's own 30 m/s2, half of it the hem knocked by the legs.
+Standing still, the free cloth moves 4.8 mm/s RMS and 1.8 mm over 5 s. On the walk an arm goes 1.6 to 1.9 cm into
+a sleeve in the 99th-percentile frame, at the armhole under the shoulder seam and at the bag's inner corner.
+The bars, over ten minutes of scripted walking, bench sits, seiza, bows, turns and a teleport each minute: the
+cloth stays finite and restarts only on the first frame and at the ten teleports, so that bar passes; the other three
+fail. The deepest free particle went 5.0 cm into a sphere (4.7 cm before), a thigh in the skirt. Stretch now
+counts free-to-free edges only: the worst reached 131% (107% over all edges before) and in the median frame the
+worst is 37% (43%), with 6.5% of free edges past 5%; edges to the riding parts reach 55% and those between riding
+parts 43%. The peaks come from the first long stride from standing (about 88 cm, which a kimono's skirt cannot
+span), a thigh swinging into the skirt, and the skirt folding under a bow from seiza. We tried and measured:
+skinning the skirt to the pelvis alone (the median frame's worst edge went to 57%), capsules on the legs too (max
+184%), collisions every substep (4.0 cm deep, but the 99th-percentile edge rose from 93% to 111% for 0.14 ms),
+8, 10 and 24 substeps (24 changed nothing, so the stretch does not come from too few iterations; 8 cost 1.17 ms but let
+cloth 6.0 cm into a sphere), a tighter leash on the overlap (258% worst edge, against 120% with twice the room), a
+skirt 1 cm thicker (151%), and turning the sleeves' drape to hang plumb, which squashed their cells to a sixth of
+their length. The test now guards 5.5 cm, 150% and 14% of free edges past 5% in the 99th-percentile frame. Cost:
+the ten-minute test runs at 1.42 to 1.68 ms a step. In the game a 600-frame mean read 1.47 ms on a walk, but the
+three `--bench 4 --passes` runs read 1.89, 1.92 and 2.08 ms while our own builds and tests shared the CPU (frames
+took 47 to 108 ms), against 1.84 to 1.90 ms for the first pass; the 1.5 ms bar is not met. The passes' GPU time,
+14.10 ms with the kimono and 13.82 ms without, is inside the runs' spread. The red specks were skin: the kneecaps,
+whose weight is on the shins, and the chest beside the collar's V poked through the robe, and the body now hides
+both under it. Shots, the contact sheet and the comparison with the first pass are in `.scratch/cloth/phase2b/`.
+Weak points: in seiza the sleeves cover more of the arms than before, but the forearms still show through gaps
+in the sleeves' inner side and a patch of knee shows through the skirt; a stride parts the looser overlap to the
+knee, and from behind the calf can show under the back hem; standing, the first-person view sees the obi and the
+feet but little robe; the upper back reads puffy.
 
 **2026-12-17, phase 5 (the blood river).** Built in a lane beside phases 1 and 2; the details are in
 `2026-12-17-blood-river.md`. The river carries a blood fraction on the CPU and the GPU in flux form with Zalesak's limiter, since a semi-Lagrangian
