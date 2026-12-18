@@ -19,7 +19,7 @@ guest and a scripted sword duel with blood in cloth, gravel and water.
 
 At retirement the repository holds about 56,000 lines of Rust in 69 files under `src/`, 52 shaders
 in `assets/shaders/`, 49 asset and audio tools under `tools/` (Python and headless Blender), 173
-passing tests (23 more ignored as probes or slow checks), 50 dated research notes, and 19 commits.
+passing tests (23 more ignored as probes or slow checks), and about 50 dated research notes.
 The linter, clippy, shows 4 warnings, all old.
 
 ## Timeline
@@ -31,7 +31,7 @@ The linter, clippy, shows 4 warnings, all old.
 | 2026-12-14 | Walking, sitting and kneeling; the furin; a physical shishi-odoshi that fills, tips and knocks (the owner called it "ON POINT"). Steam Audio was removed: the river sounded loud, thin and metallic through it. Recorded stream and leaf options replaced the synthesized ones. Volumetric clouds; relief mapping on bark. |
 | 2026-12-15 | Demo fixes, dragonflies with real species, lily pads, the pine rebuilt, the dry garden's edge. Then an overnight run of parallel agents in "lanes" on the night plan: full-moon night, stars, haze, dawn, photo mode, night sounds. |
 | 2026-12-16 | Two more waves of lanes: highlights, light shafts, rain, wind, seasons, clouds, Solari, DLSS, and a long anti-aliasing study that kept SMAA as the default. The packed-sand moon-viewing cone. |
-| 2026-12-17 | The first commit (a baseline of everything so far), then the cloth, water and blood plan in eight phases, each committed: the first-person body, the XPBD kimono, wading and wetness, sand, the blood river, blood in the kimono, the guest in the pavilion and the duel. The kimono's linen weave. The guide for capturing the owner's motion and likeness from a phone. Retirement. |
+| 2026-12-17 | The first commit (a baseline of everything so far), then the cloth, water and blood plan in eight phases, each committed: the first-person body, the XPBD kimono, wading and wetness, sand, the blood river, blood in the kimono, the guest in the pavilion and the duel. The kimono's linen weave. A plan for motion capture, not carried out. Retirement. |
 
 ## What works
 
@@ -62,9 +62,9 @@ The README's "The garden" and "Layout" sections list every feature and module. I
 - **The duel.** Only the scripted bout exists. Interactive play (mouse-direction cuts, stances, a
   guard key, an opponent that waits for openings) was never started. The cuts are posed and stiff;
   the fallen body folds into a heap; the cloth has no slit at a cut.
-- **Capture.** `docs/research/2026-12-17-capture-yourself.md` is a complete plan for putting the
-  owner's motion and face into the game with GEM-X and RealityScan. It stops before the first
-  session: the owner has not filmed yet, and GEM-X is not installed.
+- **Captured motion.** Every motion is posed from code. We planned to replace the walk and the sword
+  cuts with motion solved from phone video, and stopped before filming anything. That plan is
+  personal, so it is not in the public repository.
 - **Owner calls never made.** SMAA or TAA as the default, the night haze look, the warbler's gain,
   the DLSS license. Many sounds were added while the owner played with rill muted and were never
   heard by them.
@@ -194,8 +194,10 @@ nothing made from it is in git, and its derived maps live only in `assets/vendor
 6. Read the cloth doc's Status section before touching the body, cloth or duel; it ends with notes
    written for the next phase.
 
-The repository has no remote. It lives at `C:\Users\mathisto\projects\rill`, so a copy off this
-machine is the one thing that keeps it safe.
+The public copy is <https://github.com/mathisto/rill>. Its history leaves out the capture plan and a
+third-party set of Blender how-to files (EL4CTEO's blender-skills 2.0.0, MIT) that earlier commits held.
+Many notes point at `.scratch/` for shots and logs; that folder was deleted at retirement, so those
+paths are a record of where the evidence was, and no longer lead anywhere.
 
 ## Cleanup at retirement
 

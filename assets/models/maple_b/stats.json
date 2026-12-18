@@ -104,8 +104,8 @@
   ]
  ],
  "renders": [
-  "C:\\Users\\mathisto\\projects\\rill\\assets\\models\\maple_b\\review\\ref.png",
-  "C:\\Users\\mathisto\\projects\\rill\\assets\\models\\maple_b\\review\\side.png",
-  "C:\\Users\\mathisto\\projects\\rill\\assets\\models\\maple_b\\review\\top.png"
+  "assets/models/maple_b/review/ref.png",
+  "assets/models/maple_b/review/side.png",
+  "assets/models/maple_b/review/top.png"
  ]
 }

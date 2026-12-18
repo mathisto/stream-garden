@@ -1,2 +1,2 @@
-# Keep every file byte for byte: the tree mixes LF and CRLF files on purpose (see .scratch/lanes/RULES.md).
+# Keep every file byte for byte: the tree mixes LF and CRLF files on purpose.
 * -text

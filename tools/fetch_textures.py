@@ -4,7 +4,8 @@
 
 Each set lands in assets/vendor/textures/<id>/ as <id>_<map>_2k.jpg (diffuse, roughness, OpenGL
 normal, displacement, the paint mask where the set has one, and the opacity of a cut-out leaf). assets/vendor/
-is gitignored: the sets are bake inputs, and the baked results ship inside the models.
+is gitignored. Most sets are bake inputs whose baked results ship inside the models; the game itself
+loads aerial_grass_rock and mossy_rock from there, so run this before the first launch.
 
 Poly Haven's public API lists the files (https://api.polyhaven.com/files/<id>); ambientCG's
 (https://ambientcg.com/api/v2/full_json?id=<id>&include=downloadData) lists a zip per
@@ -20,8 +21,10 @@ import urllib.request
 import zipfile
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "vendor", "textures")
-# The sets the Blender scripts use, and why.
+# The sets the game and the Blender scripts use, and why.
 SETS = {
+    "aerial_grass_rock": "render.rs loads its normal map for the meadow; tools/ground_detail.py its color",
+    "mossy_rock": "slab.rs loads it for the stepping stones and the kneeling stone",
     "hinoki_planks": "bridge: the grain under the paint and on the rail tops",
     "wood_planks_grey": "bridge: weathered deck boards",
     "wood_peeling_paint_weathered": "bridge: where paint flakes off (its mask)",

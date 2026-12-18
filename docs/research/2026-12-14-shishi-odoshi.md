@@ -335,7 +335,7 @@ splash noise; the existing `pour()` already has this shape.
 ### 5. CC0 recordings
 
 All URLs are Freesound sound pages. Licenses were read from each page (CC0 1.0). Downloaded previews are in
-`C:\Users\mathisto\projects\rill\.scratch\shishi_dl\` as `fs_<id>_hq.ogg`; they are high-quality previews (lossy, the 48 kHz source decoded),
+`.scratch/shishi_dl/` as `fs_<id>_hq.ogg`; they are high-quality previews (lossy, the 48 kHz source decoded),
 not the originals. Peak levels are from our decode; durations are the page's.
 
 | Id | Page | Author | Length | What it contains | File and size |

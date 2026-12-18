@@ -603,3 +603,4 @@ hakama
 shomen
 kesa
 kote
+Ryzen

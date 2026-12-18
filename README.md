@@ -1,38 +1,87 @@
 # rill
 
-**Retired on 2026-12-17.** [docs/RETROSPECTIVE.md](docs/RETROSPECTIVE.md) is the handoff: what rill does, what was
-left open, the lessons, where everything lives and how to build it again.
+A Japanese garden you walk through in first person, built around a mountain stream simulated on the GPU.
+Rust, [Bevy](https://bevy.org) 0.20.1, native Windows.
 
-A mountain stream simulated as shallow water, flowing past photo-scanned rocks, with sound that
-follows the flow, written in Rust on Bevy 0.20 for native Windows.
+![Sakura over the river and the vermilion bridge](docs/images/river-bridge.jpg)
 
-The water is a 384 x 128 grid (24 m x 8 m, 6.25 cm cells) solved in GPU compute shaders, two
-120 Hz substeps per 60 Hz tick. The vertex shader lifts a flat mesh to the solved surface, so
-the CPU never touches the water per frame. The CPU solver stays as the reference. Rocks are
-pressed into the riverbed the solver sees, so dropping a rock in reroutes the river. The look and
-the sound both read from the simulation: foam and ripples from its velocity, emitter volume from
-its agitation. The river's own sound has five options, switched live in the panel (Sound, Stream)
-or with `--stream a|b|c|d|e`, so they can be compared by ear: A, the default, is one stereo
-recording of a mountain stream that grows louder near the water; B places the two microphones of a
-wide recording on the river beside you and moves them with you, with sparse plinks; C is the
-earlier eight single-microphone emitters along the channel; D layers a low body, mid babble and
-high sparkle; E is synthesized bubbles. At camera 3 all five arrive within 0.3 LU of option C.
-The wind in the leaves has four options of its own (Sound, Leaves, or `--leaves a|b|c|d`), played
-from the crown of each of the 19 trees and bamboo stands at one loudness: A, the default, is a
-recording of wind in summer trees; B is a recording of one close tree in gusts with the far
-treetops roaring between them; C is a green canopy synthesized offline; D is the old dry bamboo
-rustle, kept for comparison.
-Every other sound has a place: it is panned left or right by its direction and falls off with
-distance (seedling's `SpatialBasicNode`). Steam Audio's HRTF, occlusion and ray tracing were taken
-out on 2026-12-14: the river sounded loud, thin and metallic through them.
+**Nobody is working on rill right now.** We built it in six days, 2026-12-12 to 2026-12-17, then stopped. It is
+a tech demo: it builds and runs, there is no goal to play toward, and parts of it are rough. The sections below
+say which parts. If you want to continue it, please do.
+
+| | |
+|---|---|
+| ![The koi pond at dusk](docs/images/pond-dusk.jpg) | ![The raked dry garden under a full moon](docs/images/garden-night.jpg) |
+| ![The stream in winter snow](docs/images/river-winter.jpg) | ![Two figures in white kimono with swords drawn](docs/images/duel.jpg) |
+
+## Where it started
+
+We watched a video about the rivers in Crimson Desert and wanted to see how far we could get: water flowing past
+rocks, with sound that follows the flow. The first day produced a river you can dam with stones. Then the banks
+looked bare, so it got a garden. The last two days added a body, a kimono, a guest in the pavilion and a scripted
+sword duel, because we wanted to see water, sand and blood move through cloth.
+
+## What works
+
+- **The river.** A shallow-water solver on the GPU, 384 x 128 cells of 6.25 cm, 120 steps a second. Rocks you
+  paint in reroute it, and springs you place feed it. Foam, ripples and sound read from the solved flow.
+- **The garden.** A koi pond, sakura, maples, a pine, bamboo, lanterns, a thatched pavilion and gravel you can
+  rake or leave footprints in. Our own Blender scripts and startup code build the plants and structures.
+- **Time and weather.** Day, dusk, a full-moon night and dawn; spring, autumn and winter; rain, mist and clouds.
+- **Animals.** Koi that shoal, startle and come to a person kneeling at the rim, four species of dragonfly, and
+  fireflies after dark.
+- **Cloth.** Your kimono is simulated. It soaks in the stream, drips, dries, picks up sand from the gravel and
+  stains with blood, and tests check that each of those amounts adds up.
+- **People.** You can walk, wade, sit, kneel and bow. A guest in the pavilion watches you come and bows back.
+
+## What falls short
+
+- **The duel is a scripted scene.** `--duel-script` plays one bout from a text file. There are no controls for
+  fighting and no opponent that reacts. The cuts look stiff, the blades pass through each other when neither
+  fighter is guarding, and the loser folds into a heap.
+- **The cloth costs more than we budgeted.** One kimono takes 1.8 to 2.7 ms of CPU time a frame (the target was
+  1.5), and two standing figures take 4.2 to 4.8 ms (the target was 3). It also stretches and cuts into the body
+  more than we wanted.
+- **Some sounds have had no real listening test.** Many were added while rill ran muted, and we checked them by
+  measurement only.
+- **Surface relief on the bark** is barely visible from where you normally stand.
+- **The upscaling DLSS modes** are experimental. They gain under 1 ms.
+- **It has run on one PC:** Windows 11, a Ryzen 9 7900X and an RTX 5070 Ti. We have not tried Linux, macOS or a
+  smaller GPU.
+
+## If you pick it up
+
+Start with [docs/RETROSPECTIVE.md](docs/RETROSPECTIVE.md): the timeline, the lessons, and where everything lives.
+The work we know is left, most useful first:
+
+1. Make the duel playable: stances, cuts by mouse direction, a guard key and an opponent that looks for openings.
+2. Replace the hand-posed walk and sword cuts with captured motion.
+3. Bring the kimono under its CPU budget, or move it to the GPU. The Status section of
+   [the cloth notes](docs/research/2026-12-17-cloth-water-blood.md) lists the misses, with measurements.
+4. Listen to all of it, and set the levels by ear.
+5. Choose between SMAA and TAA as the default anti-aliasing. SMAA is sharper on the water; TAA holds leaves and
+   gravel still. The measurements are in `docs/research/2026-12-16-taa-fair.md`.
+6. Report the Bevy problems we worked around, listed in the retrospective's lessons.
+
+`docs/research/` holds about 50 dated notes with the sources and measurements behind each decision. They are
+working notes, written quickly, and some describe approaches we later dropped. Many refer to files under
+`.scratch/`, a folder we deleted when the project stopped.
 
 ## Run
 
+You need Windows, Rust 1.97.1 or newer, Python 3 and a GPU that can run Bevy's compute shaders. The first build
+compiles Bevy and takes several minutes.
+
 ```
-python -I tools/fetch_assets.py   # rocks and recordings into assets/vendor/ (gitignored)
-python -I tools/make_loops.py     # seamless loops into assets/audio/
-cargo run --release
+python -I tools/fetch_assets.py     # CC0 rocks and recordings into assets/vendor/
+python -I tools/fetch_textures.py   # CC0 texture scans, also into assets/vendor/
+cargo run --release -- --sound
 ```
+
+Without `--sound`, rill starts muted; M turns the sound on. WASD walks, the right mouse button turns your head, and
+the panel on the right holds the river, weather, season and time of day.
+
+## Controls
 
 You walk the garden as a person, eyes at 1.62 m: WASD walks (Shift is brisk), the right mouse button
 turns your head, E sits on the bench you stand near and stands you up again, and C kneels in seiza
@@ -82,6 +131,28 @@ has a hover note saying what it controls. The "Blood river" slider (off by defau
 blood in the water entering upstream, in parts per thousand: about 0.3 draws pink threads, 2 turns the
 stream red; the river carries it, mixes it and washes it out (`src/blood.rs`,
 `docs/research/2026-12-17-blood-river.md`).
+
+## How the water and the sound work
+
+The water is a 384 x 128 grid (24 m x 8 m, 6.25 cm cells) solved in GPU compute shaders, two
+120 Hz substeps per 60 Hz tick. The vertex shader lifts a flat mesh to the solved surface, so
+the CPU never touches the water per frame. The CPU solver stays as the reference. Rocks are
+pressed into the riverbed the solver sees, so dropping a rock in reroutes the river. The look and
+the sound both read from the simulation: foam and ripples from its velocity, emitter volume from
+its agitation. The river's own sound has five options, switched live in the panel (Sound, Stream)
+or with `--stream a|b|c|d|e`, so they can be compared by ear: A, the default, is one stereo
+recording of a mountain stream that grows louder near the water; B places the two microphones of a
+wide recording on the river beside you and moves them with you, with sparse plinks; C is the
+earlier eight single-microphone emitters along the channel; D layers a low body, mid babble and
+high sparkle; E is synthesized bubbles. At camera 3 all five arrive within 0.3 LU of option C.
+The wind in the leaves has four options of its own (Sound, Leaves, or `--leaves a|b|c|d`), played
+from the crown of each of the 19 trees and bamboo stands at one loudness: A, the default, is a
+recording of wind in summer trees; B is a recording of one close tree in gusts with the far
+treetops roaring between them; C is a green canopy synthesized offline; D is the old dry bamboo
+rustle, kept for comparison.
+Every other sound has a place: it is panned left or right by its direction and falls off with
+distance (seedling's `SpatialBasicNode`). Steam Audio's HRTF, occlusion and ray tracing were taken
+out on 2026-12-14: the river sounded loud, thin and metallic through them.
 
 ## The garden
 
@@ -185,7 +256,7 @@ around a Bevy 0.20.1 bug that drew the river and the pond at the window's size u
 links, which Bevy 0.20.1 pins), the Vulkan SDK and clang:
 
 ```
-export DLSS_SDK=C:/Users/mathisto/sdk/nvidia-dlss/v310.9.1   # absolute path
+export DLSS_SDK=C:/sdk/nvidia-dlss/v310.9.1   # absolute path
 export VULKAN_SDK=C:/VulkanSDK/1.4.363.0
 export LIBCLANG_PATH="C:/Program Files/LLVM/bin"
 cargo build --release --features dlss
@@ -371,6 +442,12 @@ The CPU solver ran at 28 to 42 fps.
 | `tools/mix.py` | Estimates, without listening, how loud each sound layer arrives at each camera (`--stream` and `--leaves` pick the options) |
 | `docs/research/` | Prior art and decisions |
 
-Asset licenses are in `assets/PROVENANCE.csv`. Everything is CC0 except kurt's "Stream Sounds"
-(CC-BY 3.0), which needs credit wherever this ships; since 2026-12-14 the river plays CC0
-recordings instead, and kurt's loops stay on disk unused.
+## License
+
+The code is licensed under either of [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your option.
+
+The assets have their own sources and licenses, listed in `assets/PROVENANCE.csv` and
+[docs/ASSETS.md](docs/ASSETS.md). Everything from someone else is CC0, with one exception: `rapids.ogg` and
+`stream_close.ogg` in `assets/audio/` are cut from
+[kurt's "Stream Sounds"](https://opengameart.org/content/stream-sounds) (CC-BY 3.0) and need that credit wherever
+they go. The game no longer plays them.

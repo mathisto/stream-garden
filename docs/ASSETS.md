@@ -32,7 +32,7 @@ that file `--weave fabric122` falls back to plain cloth.
 
 ## Why MakeHuman over Quaternius
 
-We rendered both at the same pose and light (`.scratch/cloth/phase1/candidates.png`). The MakeHuman man has an adult's
+We rendered both at the same pose and light (the sheet was not kept). The MakeHuman man has an adult's
 proportions, a face that reads as a person, and skin with a photographic diffuse map; it is also parametric, so a
 second figure with other proportions comes from the same script with other settings. Quaternius's free male is a
 stylized hero, with a V-shaped trunk, large hands and feet and a cartoon face, its head is part of the body's mesh

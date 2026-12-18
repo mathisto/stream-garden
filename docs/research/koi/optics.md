@@ -1,8 +1,8 @@
 # Koi seen through still pond water: optics, Bevy 0.20.1 capabilities, techniques, plan
 
-Scope: garden pond in `C:\Users\mathisto\projects\rill`, ~0.4 m deep, koi 2 to 15 cm under the surface, silt floor.
+Scope: rill's garden pond, ~0.4 m deep, koi 2 to 15 cm under the surface, silt floor.
 Read-only research; nothing was built or run. Bevy sources are under
-`C:\Users\mathisto\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\` (abbreviated `bevy_pbr/` below).
+the Cargo registry (abbreviated `bevy_pbr/` below).
 
 Claim labels: **[code]** read in source at the cited line; **[web]** from a cited page (search results, not full-page
 reads); **[calc]** our arithmetic, reproducible from the stated formula; **[est]** engineering estimate or recalled
