@@ -186,8 +186,12 @@ nothing made from it is in git, and its derived maps live only in `assets/vendor
 2. `cargo run --release`. The first build takes several minutes; `target/` was deleted at
    retirement.
 3. `cargo test --release` should report 173 passed.
-4. DLSS needs NVIDIA's SDK, the Vulkan SDK and clang (README, "DLSS (optional)").
-5. Read the cloth doc's Status section before touching the body, cloth or duel; it ends with notes
+4. Rebuilding the two bodies (`tools/blender/body.py`) needs a Blender user folder with MPFB 2 installed
+   from `downloads/mpfb2/` and the MakeHuman system assets from `downloads/makehuman-system-assets/`;
+   the folder it names, `.scratch/cloth/blender_user`, was deleted at retirement. The built
+   `body.glb` and `guest.glb` are in git, so the game itself does not need it.
+5. DLSS needs NVIDIA's SDK, the Vulkan SDK and clang (README, "DLSS (optional)").
+6. Read the cloth doc's Status section before touching the body, cloth or duel; it ends with notes
    written for the next phase.
 
 The repository has no remote. It lives at `C:\Users\mathisto\projects\rill`, so a copy off this
