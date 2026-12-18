@@ -11,8 +11,8 @@ say which parts. If you want to continue it, please do.
 
 | | |
 |---|---|
-| ![The koi pond at dusk](docs/images/pond-dusk.jpg) | ![The raked dry garden under a full moon](docs/images/garden-night.jpg) |
-| ![The stream in winter snow](docs/images/river-winter.jpg) | ![Two figures in white kimono with swords drawn](docs/images/duel.jpg) |
+| ![The raked dry garden beside the bridge](docs/images/dry-garden.jpg) | ![A snow-viewing lantern and stone basin at dusk](docs/images/lantern-dusk.jpg) |
+| ![The stream and bridge in snow](docs/images/river-winter.jpg) | ![Two figures in white kimono with swords drawn](docs/images/duel.jpg) |
 
 ## Where it started
 
@@ -45,6 +45,8 @@ sword duel, because we wanted to see water, sand and blood move through cloth.
 - **Some sounds have had no real listening test.** Many were added while rill ran muted, and we checked them by
   measurement only.
 - **Surface relief on the bark** is barely visible from where you normally stand.
+- **Camera 10 is blocked.** The preset on the pavilion's back bench now sits behind the guest's shoulder. Start with
+  `--npc 0` to see its view.
 - **The upscaling DLSS modes** are experimental. They gain under 1 ms.
 - **It has run on one PC:** Windows 11, a Ryzen 9 7900X and an RTX 5070 Ti. We have not tried Linux, macOS or a
   smaller GPU.
@@ -63,6 +65,9 @@ The work we know is left, most useful first:
    gravel still. The measurements are in `docs/research/2026-12-16-taa-fair.md`.
 6. Report the Bevy problems we worked around, listed in the retrospective's lessons.
 
+`cargo test --release` passed all 173 tests on 2026-12-18, from a fresh clone set up as described under Run. Another 23
+are slow checks that only run when asked for.
+
 `docs/research/` holds about 50 dated notes with the sources and measurements behind each decision. They are
 working notes, written quickly, and some describe approaches we later dropped. Many refer to files under
 `.scratch/`, a folder we deleted when the project stopped.
@@ -70,7 +75,7 @@ working notes, written quickly, and some describe approaches we later dropped. M
 ## Run
 
 You need Windows, Rust 1.97.1 or newer, Python 3 and a GPU that can run Bevy's compute shaders. The first build
-compiles Bevy and takes several minutes.
+compiles Bevy: ours took 30 minutes on a 12-core virtual machine that was also running a game.
 
 ```
 python -I tools/fetch_assets.py     # CC0 rocks and recordings into assets/vendor/

@@ -181,7 +181,7 @@ nothing made from it is in git, and its derived maps live only in `assets/vendor
 ## Coming back
 
 1. `python -I tools/fetch_assets.py` and `python -I tools/fetch_textures.py` refill `assets/vendor/`;
-   `python -I tools/make_loops.py` rebuilds the sound loops. Weave maps from downloaded scans come
+   `python -I tools/make_loops.py` rebuilds the sound loops, which are already in git. Weave maps from downloaded scans come
    from `tools/weave_maps.py`.
 2. `cargo run --release`. The first build takes several minutes; `target/` was deleted at
    retirement.

@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -161,6 +162,10 @@ def make(
 
 def main() -> int:
     only = set(sys.argv[1:])
+    kurt = VENDOR / "kurt-stream"
+    if not (kurt / "x").exists():
+        with zipfile.ZipFile(kurt / "stream-waterfall.zip") as z:
+            z.extractall(kurt / "x")
     for loop in LOOPS:
         if not only or loop[0] in only:
             make(*loop)
