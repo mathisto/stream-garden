@@ -782,3 +782,75 @@ opponent: `Mind` can grow states for rising, drawing and stances, `KatanaSpec::b
 segment for hits, the `Katana` component names the blade's and the saya's entities so a draw can show one and move
 the other, and a standing or fighting guest needs his cloth back at 60 Hz and 12 substeps (`Cloth::set_rate`), which
 puts the two garments at about 4 ms.
+
+**2026-12-17, phase 8 (the duel).** `--duel-script` plays a scripted bout on the dry garden's gravel
+(`src/duel.rs`); `--duel-script FILE` plays one written in the same form, one line per beat, `TIME WHO ACTION
+[ARGS]`. The pavilion is about 20 m from the gravel, so in the duel the guest does not sit on the bench: he kneels in
+seiza on the lane by the river with the sword through his obi, as an iaido form begins, and the walker stands 2.4 m
+west of him at (18.05, 2.41, 1.11) with a second katana worn the same way. In the built-in script of 25 lines he rises,
+both bow, both draw, he takes hasso and the walker chudan, and they close to 1.7 m. The walker steps in with a shomen
+that the guest's high guard stops at 8.85 s. The guest's kesa cuts the walker's right forearm as the walker gives
+ground (10.17 s, 3.9 cm deep at 11.3 m/s, 2.4 mL/s); the walker's kote opens the guest's left upper arm (11.58 s,
+1.1 mL/s), which slows the guest's cuts and lowers his guard; the walker guards the guest's slower shomen (12.97 s)
+and cuts him from the shoulder through the chest (14.17 s, 11.6 cm into the chest's sphere at 6.9 m/s), and the guest
+falls. These are the game's times; the test's are within 0.03 s of them, on a flat floor instead of the garden's
+ground. Every clock runs on the fixed 1/60 s step from the river's first readback. The test plays the bout twice for
+22 s and finds the event logs, both bodies' poses, both swords and both wound lists exactly equal.
+
+Each stance and each stage of a cut is a pose of the sword in the body's frame (the right hand's grip, the blade's
+direction and the edge's), and the hands reach for the hilt through the arm IK of `body.rs`, which now takes hand
+targets, foot places, a trunk twist, a forward tilt and a drop of the hips from the `BodyDrive`. The sword rides the
+right hand. The draw follows the owner's advice on how games cheat it. The blade slides kinematically along the
+scabbard's own axis, so it cannot clip the scabbard, while the hands' IK reaches for the hilt and falls short where it
+must; the left hand pulls the scabbard back 18 cm along the obi (iaido's saya-biki); at 50 cm out, about 70% of the
+blade, the sword leaves the slide and is blended onto the right hand's grip over 4 frames as it swings up, which cut
+the hand's lag at that moment from 36 cm to 17 cm. The scabbard is not turned, and the shots do not linger on the
+moment the tip clears.
+
+While a cut's edge is live its blade segment (`KatanaSpec::blade_segment`, a capsule 1.55 cm in radius) is swept from
+last frame's place to this frame's in steps of 2 cm at the tip, against the other body's collision spheres and the
+other sword. Only a sword whose owner is guarding stops it: an earlier rule let any crossing count as a guard, and
+the sword held in a stance blocked every cut. When the edge goes dead the deepest contact becomes a `WoundSpec` on
+the skin there, in the body's rest frame, with a score from its depth against the sphere and its edge speed; it
+bleeds 0.4 to 4.4 mL/s on a limb, 0.8 to 6.8 mL/s shallow on the trunk or the neck, and a deep cut (score 0.55 and
+up on the trunk or the neck) pours 8 to 30 mL/s for 60 s and ends the bout. Wounds now belong to every body, so
+`stain.rs` runs both kimonos' blood the same way. The loser falls as an XPBD ragdoll on the joint chain
+(`src/ragdoll.rs`, no physics crate): 23 particles in small steps (16 substeps, one iteration each), rigid clusters
+for the lower trunk, the upper trunk and the head, soft spine and neck links, knees that only bend forward, ground contact with
+friction, and the skeleton rebuilt from the particles each frame. In its test a body pushed over from standing lays
+its head 0.13 m above the floor, never sinks below it by more than 0.1 mm, and moves at 6.7 mm/s at 10 s. 0.4 s
+after the fall the hand lets go and the sword drops flat onto the gravel.
+
+Blood that drips onto the dry garden lands on a new map over `gravel::Field`'s 1 cm grid (`gravel::Blood`), where
+each point soaks up 0.4 mL and passes any excess to its neighbors; it shows through a copy of the gravel shader,
+`assets/shaders/gravel_blood.wesl`, fresh red drying to brown on the chips. Its test lands 27.5 mL and keeps it to
+1.1e-6 mL; in the game 437 mL had landed on 1,151 points 14 s after the fall, with the books off by 5.7e-4 mL. Drops that miss the gravel
+land as before, in the water's dye channel where there is water. To keep the stances' bent knees from pushing skin
+through the skirts, both outfits hide 25 cm of shin under the knee in the duel (the walker's 3 cm otherwise).
+
+The bar's cost is missed, as phase 7 predicted. A standing, fighting guest needs his cloth at the walker's 60 Hz
+and 12 substeps; it switches there once he is up from seiza, and back to 30 Hz in 6 when he has lain still for 5 s.
+Three `--bench 4 --passes` runs looking at the arena, alternated with runs without `--duel-script` (the walker
+standing, the guest seated in the pavilion out of view), read in the first 600 frames (the draw and the stances) the
+walker's kimono at 2.32 to 2.65 ms a frame and the guest's at 1.86 to 2.13 ms (2.11 to 2.41 ms a step), 4.2 to 4.8
+ms for the two against the 3 ms budget and the predicted 4 ms. In the next 600 frames, which hold the cuts and the
+fall, the guest's kimono took 3.20 to 3.86 ms a frame, with one restart in each run as the body hit the ground: a
+crumpled robe on a lying body at 60 Hz costs more than a standing one, so the 30 Hz return after 5 s matters. Without
+the duel the two read 1.87 to 2.74 ms and 0.71 to 1.27 ms. Frame times read 48.9, 45.2 and 49.1 ms against 37.0,
+38.7 and 54.6 ms, and the main opaque pass 3.28, 3.30 and 2.89 ms against 2.70, 3.12 and 2.71 ms. The new systems
+are cheap beside the cloth: the duel's own two 0.028 to 0.038 ms a frame, posing both bodies with the ragdoll 0.07 to
+0.12 ms (0.07 to 0.11 ms without the duel), the gravel's blood 0.01 to 0.06 ms an update at 10 Hz, and `stain.rs`
+0.54 to 0.67 ms a frame while the chest wound pours (0.013 to 0.016 ms without a wound), of which the drops take
+0.03 ms; its longest frame in that window reached 8.9 to 20.3 ms.
+
+The shots and the contact sheet are in `.scratch/cloth/phase8/`, and its tools take them again: the guest in seiza
+and rising, the draw, the stances, the guard, the cut on the walker's forearm, the kote, the kesa through the chest,
+the fall, blood through the walker's sleeve and the guest's robe, blood on the gravel, and the end by day, at dusk
+and at night. Not done: play by mouse and keys (three stances, cuts, a guard key and an opponent's mind) was not
+started; the cloth is not slit where it is cut; blood does not stain the stones. Weak points: the cuts are authored
+poses blended in smooth steps, so they read as stiff and slow beside real kendo; the bout only works at the authored
+distances, and a script with other timings mostly misses; the blades pass through each other when neither fighter is
+guarding; the fallen body folds at the hips into a heap with a foot by the head, and his kimono crumples into sharp
+folds under it; a deep cut pours up to 1.8 L, and 14 s after the fall the guest had bled 475 mL, of which the
+robe held 25 mL (saturated where the blood met it) and 436 mL ran off it onto the gravel, so the gravel reads redder
+than the robe; both men still have MakeHuman's faces without expression.

@@ -53,11 +53,17 @@ pub struct GravelExt {
     #[texture(117)]
     #[sampler(118)]
     pub cover: Option<Handle<Image>>,
+    /// Blood on the gravel (phase 8, [`Blood`]): x is 1 once the map below holds any.
+    #[uniform(119)]
+    pub blood: Vec4,
+    #[texture(120)]
+    #[sampler(121)]
+    pub blood_map: Option<Handle<Image>>,
 }
 
 impl bevy::pbr::MaterialExtension for GravelExt {
     fn fragment_shader() -> bevy::shader::ShaderRef {
-        "shaders/gravel_seasons_rain2.wesl".into()
+        "shaders/gravel_blood.wesl".into()
     }
 }
 
@@ -561,10 +567,222 @@ impl Field {
     }
 }
 
+/// Blood on the gravel (phase 8, the duel): liters at each point of the field's grid, fed by the
+/// drops that land there (`stain::fall_drops`). Blood soaks into the bed between the chips up to
+/// [`BLOOD_SOAK`] a point, a share of the void under a square centimeter of a 3 cm bed (porosity
+/// about 0.4, so 1.2 mL of void; blood fills the top third before it spreads, an estimate). Past
+/// that it runs to the four neighbors until it fits, so a pool spreads and the volume is kept to
+/// the last bit: each transfer is taken from one point and given to another. It browns as it
+/// dries, with a time constant of [`BLOOD_DRY`].
+#[derive(Clone, Debug)]
+pub struct Blood {
+    pub nu: usize,
+    pub nv: usize,
+    pub l: Vec<f32>,
+    /// Seconds since blood first reached each point.
+    pub age: Vec<f32>,
+    /// Points that hold blood.
+    act: Vec<u32>,
+    on: Vec<bool>,
+    /// Liters landed in all, and whether the map needs redrawing.
+    pub landed: f64,
+    pub changed: bool,
+}
+
+/// Liters a grid point (about 1 cm square) soaks up before blood runs on: 0.4 mL.
+pub const BLOOD_SOAK: f32 = 4.0e-4;
+/// Liters that make a point read as fully covered: a 0.05 mL drop splashes over a centimeter.
+const BLOOD_SHOW: f32 = 6.0e-5;
+/// Drying time constant on the gravel, s (an estimate: thin films of blood on stone go
+/// brown within the hour).
+const BLOOD_DRY: f32 = 600.0;
+
+impl Blood {
+    pub fn new(nu: usize, nv: usize) -> Self {
+        Self {
+            nu,
+            nv,
+            l: vec![0.0; nu * nv],
+            age: vec![0.0; nu * nv],
+            act: Vec::new(),
+            on: vec![false; nu * nv],
+            landed: 0.0,
+            changed: false,
+        }
+    }
+
+    fn give(&mut self, c: usize, liters: f32) {
+        self.l[c] += liters;
+        if !self.on[c] {
+            self.on[c] = true;
+            self.act.push(c as u32);
+        }
+    }
+
+    /// A drop of `liters` landing at grid point (`x`, `y`) in grid units, shared over the four
+    /// points round it.
+    pub fn land(&mut self, x: f32, y: f32, liters: f32) {
+        let x = x.clamp(0.0, (self.nu - 1) as f32);
+        let y = y.clamp(0.0, (self.nv - 1) as f32);
+        let (i, j) = ((x as usize).min(self.nu - 2), (y as usize).min(self.nv - 2));
+        let (a, b) = (x - i as f32, y - j as f32);
+        let c = j * self.nu + i;
+        // The four shares are taken in turn from what is left, so they add up exactly.
+        let mut left = liters;
+        for (k, w) in [
+            (c, (1.0 - a) * (1.0 - b)),
+            (c + 1, a * (1.0 - b)),
+            (c + self.nu, (1.0 - a) * b),
+        ] {
+            let part = liters * w;
+            self.give(k, part);
+            left -= part;
+        }
+        self.give(c + self.nu + 1, left);
+        self.landed += liters as f64;
+        self.changed = true;
+    }
+
+    /// Liters held.
+    pub fn held(&self) -> f64 {
+        self.act.iter().map(|&c| self.l[c as usize] as f64).sum()
+    }
+
+    /// Points holding blood.
+    pub fn points(&self) -> usize {
+        self.act.len()
+    }
+
+    /// `dt` seconds: the excess over what a point soaks runs to its neighbors, and the blood
+    /// ages.
+    pub fn step(&mut self, dt: f32) {
+        for &c in &self.act {
+            self.age[c as usize] += dt;
+        }
+        for _ in 0..4 {
+            let mut moved = false;
+            let mut k = 0;
+            while k < self.act.len() {
+                let c = self.act[k] as usize;
+                k += 1;
+                let excess = self.l[c] - BLOOD_SOAK;
+                if excess <= 1e-9 {
+                    continue;
+                }
+                let (i, j) = (c % self.nu, c / self.nu);
+                let mut nb = [usize::MAX; 4];
+                if i > 0 {
+                    nb[0] = c - 1;
+                }
+                if i + 1 < self.nu {
+                    nb[1] = c + 1;
+                }
+                if j > 0 {
+                    nb[2] = c - self.nu;
+                }
+                if j + 1 < self.nv {
+                    nb[3] = c + self.nu;
+                }
+                let share = excess * 0.2;
+                for &n in nb.iter().filter(|&&n| n != usize::MAX) {
+                    self.l[c] -= share;
+                    self.give(n, share);
+                    moved = true;
+                }
+            }
+            if !moved {
+                break;
+            }
+            self.changed = true;
+        }
+    }
+
+    /// The map's texel for point `c`: coverage, how dry, how wet (liquid), and 1.
+    pub fn texel(&self, c: usize) -> [u8; 4] {
+        let l = self.l[c];
+        if l <= 0.0 {
+            return [0, 0, 0, 255];
+        }
+        let cover = 1.0 - (-l / BLOOD_SHOW).exp();
+        let dry = 1.0 - (-self.age[c] / BLOOD_DRY).exp();
+        let wet = (-self.age[c] / (0.3 * BLOOD_DRY)).exp() * (l / BLOOD_SOAK).min(1.0).sqrt();
+        let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        [q(cover), q(dry), q(wet), 255]
+    }
+}
+
+/// Ages the blood on the gravel and redraws its map ten times a second, once there is any.
+pub fn show_blood(
+    time: Res<Time>,
+    gravel: Option<ResMut<Gravel>>,
+    mut images: ResMut<Assets<Image>>,
+    mut mats: ResMut<Assets<GravelMaterial>>,
+    mut clock: Local<f32>,
+    mut map: Local<Option<Handle<Image>>>,
+    mut cost: Local<(f64, u32)>,
+) {
+    let Some(mut gravel) = gravel else { return };
+    if gravel.blood.act.is_empty() {
+        return;
+    }
+    *clock += time.delta_secs();
+    if *clock < 0.1 {
+        return;
+    }
+    let dt = std::mem::take(&mut *clock);
+    let t0 = std::time::Instant::now();
+    let blood = &mut gravel.blood;
+    blood.step(dt);
+    blood.changed = false;
+    let (nu, nv) = (blood.nu, blood.nv);
+    let handle = map.get_or_insert_with(|| {
+        let mut img = Image::new(
+            bevy::render::render_resource::Extent3d {
+                width: nu as u32,
+                height: nv as u32,
+                depth_or_array_layers: 1,
+            },
+            bevy::render::render_resource::TextureDimension::D2,
+            vec![0u8; nu * nv * 4],
+            bevy::render::render_resource::TextureFormat::Rgba8Unorm,
+            RenderAssetUsages::default(),
+        );
+        img.sampler = bevy::image::ImageSampler::linear();
+        let h = images.add(img);
+        for (_, m) in mats.iter_mut() {
+            m.extension.blood = Vec4::new(1.0, 0.0, 0.0, 0.0);
+            m.extension.blood_map = Some(h.clone());
+        }
+        info!("gravel: blood on the gravel; its map is on");
+        h
+    });
+    if let Some(mut img) = images.get_mut(&*handle)
+        && let Some(px) = img.data.as_mut()
+    {
+        for &c in &blood.act {
+            let c = c as usize;
+            px[c * 4..c * 4 + 4].copy_from_slice(&blood.texel(c));
+        }
+    }
+    cost.0 += t0.elapsed().as_secs_f64();
+    cost.1 += 1;
+    if cost.1 == 60 {
+        debug!(
+            "gravel: blood {:.4} ms an update at 10 Hz (mean of 60), {} points wet with it, {:.1} mL held",
+            cost.0 * 1e3 / 60.0,
+            blood.act.len(),
+            blood.held() * 1e3
+        );
+        *cost = default();
+    }
+}
+
 /// The garden's gravel: its field, mesh and settling state.
 #[derive(Resource)]
 pub struct Gravel {
     pub field: Field,
+    /// Blood on it (the duel).
+    pub blood: Blood,
     /// World height of the gravel's floor.
     pub base: f32,
     xz: Vec<Vec2>,
@@ -670,6 +888,7 @@ impl Gravel {
             .map(|c| garden_xz((c % nu) as f32 * field.du, (c / nu) as f32 * field.dv))
             .collect();
         let mut g = Self {
+            blood: Blood::new(nu, nv),
             field,
             base: level + lift - REST,
             xz,
@@ -1118,6 +1337,47 @@ mod tests {
         }
     }
 
+    #[test]
+    fn blood_on_the_gravel_spreads_and_is_kept() {
+        let mut b = Blood::new(NU, NV);
+        // A pool at one place (25 mL in 0.05 mL drops), drops scattered near it, and some on
+        // the bed's edge.
+        let mut landed = 0.0f64;
+        for k in 0..500 {
+            let (x, y) = (200.0 + (k % 7) as f32 * 0.3, 120.0 + (k % 5) as f32 * 0.2);
+            b.land(x, y, 5.0e-5);
+            landed += 5.0e-5;
+            if k % 10 == 0 {
+                b.land(0.0, (k / 10) as f32 * 0.5, 5.0e-5);
+                landed += 5.0e-5;
+            }
+            b.step(1.0 / 60.0);
+        }
+        for _ in 0..600 {
+            b.step(0.1);
+        }
+        let held = b.held();
+        println!(
+            "gravel blood: {:.3} mL landed, {:.3} mL held on {} points, off by {:.2e} mL",
+            landed * 1e3,
+            held * 1e3,
+            b.points(),
+            (held - landed) * 1e3
+        );
+        assert!(((held - landed) / landed).abs() < 1e-5, "{held} held of {landed}");
+        assert!((b.landed - landed).abs() < 1e-9);
+        // The pool spread: no point holds much past what it soaks, and the pool covers about
+        // 25 mL / 0.4 mL = 62 points or more.
+        let most = b.l.iter().copied().fold(0.0f32, f32::max);
+        assert!(most < BLOOD_SOAK * 1.6, "a point holds {most} L");
+        assert!(b.points() >= 62, "{} points", b.points());
+        assert!(b.l.iter().all(|&l| l >= 0.0 && l.is_finite()));
+        // A drop's texel shows: covered, fresh, wet.
+        let c = 120 * NU + 200;
+        let t = b.texel(c);
+        assert!(t[0] > 200, "{t:?}");
+    }
+
     /// The frame cost while raking on the full field: `cargo test --release settle_cost -- --ignored --nocapture`.
     #[test]
     #[ignore]
@@ -1131,6 +1391,7 @@ mod tests {
         );
         let mesh_t = std::time::Instant::now();
         let g = Gravel {
+            blood: Blood::new(f.nu, f.nv),
             field: Field::new(f.nu, f.nv, f.du, f.dv, f.h.clone(), f.wall.clone()),
             base: 0.0,
             xz: vec![Vec2::ZERO; f.nu * f.nv],

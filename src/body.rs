@@ -95,7 +95,7 @@ pub fn two_bone(root: Vec3, l1: f32, l2: f32, target: Vec3, pole: Vec3) -> (Vec3
 }
 
 /// The rotation taking local Y to `dir` and local X to `side` (made perpendicular to `dir`).
-fn frame(dir: Vec3, side: Vec3) -> Quat {
+pub(crate) fn frame(dir: Vec3, side: Vec3) -> Quat {
     let d = dir.normalize_or(Vec3::Y);
     let mut s = side - d * side.dot(d);
     if s.length_squared() < 1e-8 {
@@ -575,6 +575,26 @@ pub struct BodyDrive {
     /// A shift of weight: the trunk leaning toward its left (positive) or right, radians, the
     /// neck taking half of it back so the head stays near level.
     pub lean: f32,
+    /// The duel (phase 8): the hands on a sword's grip, the feet's places in a stance, the
+    /// pelvis lowered (m) and tipped forward (rad) by bent knees, and the trunk turned toward
+    /// its left (rad) through a cut. All zero or `None` for the walker and the seated guest.
+    pub hands: Option<Hands>,
+    pub feet: Option<[Vec2; 2]>,
+    pub drop: f32,
+    pub tilt: f32,
+    pub twist: f32,
+}
+
+/// Where the hands go, in the model's frame (+Z forward, +X the body's left, the root on the
+/// floor): each wrist's target, the way its elbow points, and the hand's frame (the fingers'
+/// way and the thumb's), each blended in by its weight over the posture's own arm.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Hands {
+    pub wrist: [Vec3; 2],
+    pub pole: [Vec3; 2],
+    pub dir: [Vec3; 2],
+    pub thumb: [Vec3; 2],
+    pub weight: [f32; 2],
 }
 
 /// One foot's plan: where it is planted, or the swing it is in.
@@ -710,8 +730,11 @@ impl BodyState {
         let gait = (std::f32::consts::PI * drive.phase).cos();
 
         // ----- The upper body, with the pelvis at the model's origin for now.
-        let key = w.key();
-        let key_nobow = Weights { bow: 0.0, ..w }.key();
+        let mut key = w.key();
+        let mut key_nobow = Weights { bow: 0.0, ..w }.key();
+        key.hip_tilt += drive.tilt;
+        key_nobow.hip_tilt += drive.tilt;
+        key.pelvis_h -= drive.drop;
         let rel_yaw = angle_diff(drive.yaw, drive.look_yaw).clamp(-1.5, 1.5);
         // `look` scales how far the neck and head follow the look: a bow keeps the neck in line
         // with the back, so the look fades as the bow deepens.
@@ -726,18 +749,22 @@ impl BodyState {
             c[b.spine] = c[b.pelvis]
                 * Quat::from_rotation_y(-0.6 * pelvis_yaw)
                 * Quat::from_rotation_x(k.flex[0] + lean);
+            if drive.twist != 0.0 {
+                // A cut turns the trunk from the hips up, a third at each of the three joints.
+                c[b.spine] *= Quat::from_rotation_y(drive.twist / 3.0);
+            }
             if drive.lean != 0.0 {
                 // A side bend from the lower spine (model +Z is forward; turning about it by a
                 // negative angle tips the trunk toward the body's left).
                 c[b.spine] *= Quat::from_rotation_z(-drive.lean);
             }
             c[b.spine_upper] = c[b.spine]
-                * Quat::from_rotation_y(-0.6 * pelvis_yaw + 0.08 * rel_yaw)
+                * Quat::from_rotation_y(-0.6 * pelvis_yaw + 0.08 * rel_yaw + drive.twist / 3.0)
                 * Quat::from_rotation_x(k.flex[1]);
             // Looking far down bends the chest too, up to 0.3 rad.
             let chest_extra = (look_flex - 1.1).clamp(0.0, 0.3);
             c[b.chest] = c[b.spine_upper]
-                * Quat::from_rotation_y(-0.5 * pelvis_yaw + 0.12 * rel_yaw)
+                * Quat::from_rotation_y(-0.5 * pelvis_yaw + 0.12 * rel_yaw + drive.twist / 3.0)
                 * Quat::from_rotation_x(k.flex[2] + chest_extra);
             if drive.breath != 0.0 {
                 // Breathing in straightens the upper back a little.
@@ -826,7 +853,11 @@ impl BodyState {
         let step = walk::step_length(drive.speed.max(0.3), 0.0);
         let dir = drive.velocity.normalize_or(heading);
         let mut planted = [true; 2];
-        let place_of = |s: usize| self.pelvis.xz() + right * (-SIDES[s] * STAND_TRACK);
+        let place_of = |s: usize| match drive.feet {
+            // A stance: the feet's places in the model's frame, from the root.
+            Some(f) => to_world(Vec3::new(f[s].x, 0.0, f[s].y)).xz(),
+            None => self.pelvis.xz() + right * (-SIDES[s] * STAND_TRACK),
+        };
         let offs = [0, 1].map(|s| self.feet[s].at.xz().distance(place_of(s)));
         for s in 0..2 {
             // The left foot's cycle is a step behind the right's.
@@ -1124,6 +1155,16 @@ impl BodyState {
             } else {
                 (wrist_hang, pole_hang)
             };
+            // The duel's grip: the wrist, elbow and hand blend toward the sword's.
+            let held = drive.hands.map_or(0.0, |h| h.weight[s].clamp(0.0, 1.0));
+            let (goal, pole) = match drive.hands {
+                Some(h) if held > 0.0 => (
+                    goal.lerp(h.wrist[s], held),
+                    pole.normalize_or(Vec3::NEG_Y)
+                        .lerp(h.pole[s].normalize_or(Vec3::NEG_Y), held),
+                ),
+                _ => (goal, pole),
+            };
             let (elb, wrist) = two_bone(shoulder, sk.arm.0, sk.arm.1, goal, pole);
             // The hinge from the pole, which stays put as the arm straightens.
             let hinge = pole.cross(wrist - shoulder).normalize_or(hinge);
@@ -1139,6 +1180,12 @@ impl BodyState {
             } else {
                 cf
             };
+            if let Some(hd) = drive.hands
+                && held > 0.0
+            {
+                let rest = frame(sk.hand_dir[s], sk.hand_thumb[s]);
+                c[h] = c[h].slerp(frame(hd.dir[s], hd.thumb[s]) * rest.inverse(), held);
+            }
             fk(h, &c, &mut mp, &mut mq);
         }
 
@@ -1167,7 +1214,14 @@ impl BodyState {
             let Some(p) = sk.parent[i] else { continue };
             let curl = if sk.fingers.contains(&i) {
                 let n = &sk.names[i];
-                if n.starts_with("thumb_") { 0.1 } else { 0.28 }
+                // A hand on a sword's grip closes round it.
+                let side = usize::from(n.ends_with("_r"));
+                let held = drive.hands.map_or(0.0, |h| h.weight[side].clamp(0.0, 1.0));
+                if n.starts_with("thumb_") {
+                    0.1 + 0.25 * held
+                } else {
+                    0.28 + 0.5 * held
+                }
             } else {
                 0.0
             };
@@ -1411,11 +1465,14 @@ pub struct WalkerBody {
     third: Option<f32>,
     /// The head's layers as last set (true: drawn).
     head_drawn: Option<bool>,
+    /// Seen from a camera of its own (the duel's shots): the head is drawn and the camera is
+    /// left alone.
+    pub outside: bool,
 }
 
 /// `--third-person DEG` and `--pose bow`, read here so `main.rs` stays small.
 #[derive(Resource, Default, Clone)]
-struct BodyArgs {
+pub(crate) struct BodyArgs {
     third: Option<f32>,
     bow: bool,
 }
@@ -1439,7 +1496,7 @@ impl BodyArgs {
 
 /// Time spent posing bodies, logged every 600 frames at `RUST_LOG=rill=debug`.
 #[derive(Resource, Default)]
-struct BodyTiming {
+pub(crate) struct BodyTiming {
     total: f64,
     frames: u32,
 }
@@ -1561,7 +1618,7 @@ struct HeadLit;
 
 /// Fills the walker's body's wishes from the walker.
 #[allow(clippy::too_many_arguments)]
-fn drive_walker(
+pub(crate) fn drive_walker(
     time: Res<Time<Real>>,
     kb: Res<ButtonInput<KeyCode>>,
     ui: Res<crate::panel::UiState>,
@@ -1671,22 +1728,26 @@ fn drive_walker(
     }
 }
 
+/// What `pose_bodies` reads and writes of each body.
+type PosedBody = (
+    &'static mut Body,
+    &'static BodyDrive,
+    &'static mut Transform,
+    &'static mut BodyColliders,
+    &'static Visibility,
+    Option<&'static mut crate::ragdoll::Fall>,
+);
+
 /// Solves every body and writes its joints and its colliders.
 #[allow(clippy::too_many_arguments)]
-fn pose_bodies(
+pub(crate) fn pose_bodies(
     cli: Res<Cli>,
     time: Res<Time<Real>>,
     river: Res<River>,
     world: Option<Res<walk::WalkWorld>>,
     gravel: Option<Res<crate::gravel::Gravel>>,
     mut timing: ResMut<BodyTiming>,
-    mut bodies: Query<(
-        &mut Body,
-        &BodyDrive,
-        &mut Transform,
-        &mut BodyColliders,
-        &Visibility,
-    )>,
+    mut bodies: Query<PosedBody>,
     mut joints: Query<&mut Transform, Without<Body>>,
 ) {
     let Some(world) = world else { return };
@@ -1713,12 +1774,19 @@ fn pose_bodies(
         }
     };
     let mut n = 0;
-    for (mut body, drive, mut tf, mut colliders, vis) in &mut bodies {
+    for (mut body, drive, mut tf, mut colliders, vis, fall) in &mut bodies {
         if body.joints.is_empty() || *vis == Visibility::Hidden {
             continue;
         }
         let sk = body.skeleton.clone();
-        let pose = body.state.solve(&sk, drive, &ground, dt);
+        // A fallen body (the duel) is posed by its ragdoll from its last pose.
+        let pose = match (fall, body.pose.as_ref()) {
+            (Some(mut fall), Some(last)) => {
+                let last = last.clone();
+                fall.pose(&sk, &last, &ground, dt)
+            }
+            _ => body.state.solve(&sk, drive, &ground, dt),
+        };
         *tf = Transform {
             translation: pose.world.p,
             rotation: pose.world.q,
@@ -1767,7 +1835,7 @@ fn third_frame() -> Option<[f32; 3]> {
 
 /// The bow carries the camera down with the head; the outside view puts the camera 3 m off;
 /// the head is drawn only when seen from outside.
-fn walker_camera(
+pub(crate) fn walker_camera(
     mut commands: Commands,
     mut bodies: Query<(&Body, &mut WalkerBody, &Visibility, &BodyDrive)>,
     mut camera: Single<&mut Transform, (With<MainCamera>, Without<Body>)>,
@@ -1779,11 +1847,11 @@ fn walker_camera(
         let Some(pose) = body.pose.as_ref() else {
             continue;
         };
-        if drive.weights.bow > 1e-3 {
+        if drive.weights.bow > 1e-3 && !wb.outside {
             camera.translation += pose.bow_eye;
             camera.rotation = (pose.bow_turn * camera.rotation).normalize();
         }
-        let drawn = wb.third.is_some();
+        let drawn = wb.third.is_some() || wb.outside;
         if wb.head_drawn != Some(drawn) {
             wb.head_drawn = Some(drawn);
             let layers = if drawn {

@@ -37,6 +37,7 @@ mod blood;
 mod caustics;
 mod chime;
 mod cloth;
+mod duel;
 mod clouds;
 mod dragonflies;
 mod edging;
@@ -62,6 +63,7 @@ mod panel;
 mod photo;
 mod petals;
 mod pond;
+mod ragdoll;
 mod rain;
 mod reflect;
 mod relief;
@@ -284,9 +286,13 @@ fn parse_cli() -> Cli {
         after: 240,
         ..default()
     };
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
     while let Some(a) = args.next() {
         match a.as_str() {
+            // Read by `duel.rs`: the built-in bout, or a script file.
+            "--duel-script" => {
+                args.next_if(|v| !v.starts_with("--"));
+            }
             "--cam" => cli.cam = args.next().and_then(|v| v.parse().ok()),
             "--shot" => cli.shot = args.next().map(PathBuf::from),
             "--after" => cli.after = args.next().and_then(|v| v.parse().ok()).unwrap_or(240),
@@ -531,6 +537,7 @@ fn main() {
     .add_plugins((wet::WetPlugin, wade::WadePlugin, grit::GritPlugin, stain::StainPlugin))
     .add_plugins(body::BodyPlugin)
     .add_plugins(cloth::ClothPlugin)
+    .add_plugins(duel::DuelPlugin)
     .add_plugins(guest::GuestPlugin)
     .add_plugins(wind::WindPlugin)
     .add_plugins(seasons::SeasonPlugin)

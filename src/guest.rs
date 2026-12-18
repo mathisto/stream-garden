@@ -392,6 +392,7 @@ fn spawn_guest(
     meshes: Option<ResMut<Assets<Mesh>>>,
     mats: Option<ResMut<Assets<StandardMaterial>>>,
     images: Option<ResMut<Assets<Image>>>,
+    duel: Option<Res<crate::duel::DuelArgs>>,
     mut done: Local<bool>,
 ) {
     if *done || args.count == 0 {
@@ -408,6 +409,18 @@ fn spawn_guest(
         return;
     };
     let mut seat = seat_at(at, yaw);
+    // The duel (`duel.rs`): the guest kneels in seiza on the dry garden's gravel instead, facing
+    // the walker, the sword at his obi.
+    let dueling = duel.is_some_and(|d| d.active());
+    if dueling {
+        let [w, g] = crate::duel::arena();
+        let d = w - g;
+        let face = (-d.x).atan2(-d.y);
+        seat.hips = g.extend(0.0).xzy();
+        seat.yaw = face;
+        seat.ahead = Vec3::new(-face.sin(), 0.0, -face.cos());
+        seat.right = Vec3::new(face.cos(), 0.0, -face.sin());
+    }
     // The floor as the walker and the body read it.
     seat.floor = world.ground(&river.bed, seat.hips.xz());
     seat.hips.y = seat.floor;
@@ -419,13 +432,19 @@ fn spawn_guest(
             return;
         }
     };
-    world.seat_guest(
-        seat.hips.xz(),
-        (seat.hips + seat.ahead * 0.75).xz(),
-        ROOM,
-    );
+    if !dueling {
+        world.seat_guest(
+            seat.hips.xz(),
+            (seat.hips + seat.ahead * 0.75).xz(),
+            ROOM,
+        );
+    }
     let spec = crate::katana::KatanaSpec::default();
-    let katana_at = seat.katana(&spec);
+    let katana_at = if dueling {
+        Transform::from_translation(seat.hips)
+    } else {
+        seat.katana(&spec)
+    };
     crate::katana::spawn(&mut commands, &mut meshes, &mut mats, &mut images, spec, katana_at);
     let body = Body::new(Arc::new(skeleton));
     info!(
@@ -439,12 +458,19 @@ fn spawn_guest(
         katana_at.translation.y,
         katana_at.translation.z
     );
+    let mut drive = seat.drive();
+    if dueling {
+        drive.weights = Weights {
+            kneel: 1.0,
+            ..default()
+        };
+    }
     commands.spawn((
         WorldAssetRoot(assets.load(GltfAssetLabel::Scene(0).from_asset(GUEST_GLB))),
         Transform::from_translation(seat.hips),
         Visibility::Hidden,
         body,
-        seat.drive(),
+        drive,
         BodyColliders::default(),
         Guest {
             mind: Mind::default(),
@@ -456,16 +482,19 @@ fn spawn_guest(
             name: "guest kimono",
             hz: HZ,
             substeps: SUBSTEPS,
-            // Seated, the skirt lies over the knees and most of the shins, down to 19 cm.
-            below_knee: 0.3,
+            // Seated, the skirt lies over the knees and most of the shins, down to 19 cm. In a
+            // fighting stance the bent front knee pushes the skin through the skirt, so the duel
+            // hides as much under the knee as `duel::KNEES`.
+            below_knee: if dueling { crate::duel::KNEES } else { 0.3 },
             // The bent elbows push the forearm's top through the sleeve's inner layer.
-            past_elbow: 0.12,
+            past_elbow: if dueling { 0.0 } else { 0.12 },
         },
         Name::new("guest body"),
     ));
 }
 
 /// Fills the guest's wishes from their mind and what they see of the walker.
+#[allow(clippy::too_many_arguments)]
 fn drive_guest(
     cli: Res<Cli>,
     time: Res<Time<Real>>,
@@ -474,7 +503,12 @@ fn drive_guest(
     walker: Res<Walker>,
     walkers: Query<&BodyDrive, (With<WalkerBody>, Without<Guest>)>,
     mut guests: Query<(&mut Guest, &mut BodyDrive, &mut Visibility, &Body)>,
+    duel: Option<Res<crate::duel::DuelArgs>>,
 ) {
+    // In the duel, `duel.rs` drives the guest.
+    if duel.is_some_and(|d| d.active()) {
+        return;
+    }
     // A scripted run's clocks start at the river's first readback, as its shot's frames and
     // its walker do, so a shot at a given frame catches the guest at the same moment.
     if cli.scripted() && river.gpu_steps == 0 {

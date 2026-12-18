@@ -595,3 +595,11 @@ ito
 saya
 saya's
 omote
+bokken
+chudan
+jodan
+hasso
+hakama
+shomen
+kesa
+kote

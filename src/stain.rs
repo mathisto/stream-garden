@@ -666,8 +666,8 @@ impl Optics {
 // The game
 // ---------------------------------------------------------------------------------------------
 
-/// A wound on the walker, from `--bleed`.
-#[derive(Clone, Copy, Debug)]
+/// A wound on a body: the walker's from `--bleed`, or either body's from a cut in the duel.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WoundSpec {
     /// In the body's rest frame, m.
     pub at: Vec3,
@@ -747,10 +747,26 @@ struct Wound {
     pending: f64,
 }
 
+/// A body's wounds: those placed on it, and new ones waiting to be placed. A new wound (the
+/// duel's cuts, `duel.rs`) is in the body's rest frame and timed from the moment it is placed;
+/// the walker's `--bleed` wounds are timed from the start.
+#[derive(Component, Default)]
+pub struct Wounds {
+    list: Vec<Wound>,
+    pub new: Vec<WoundSpec>,
+    cli: bool,
+}
+
+impl Wounds {
+    /// Blood bled and not yet placed, liters.
+    fn pending(&self) -> f64 {
+        self.list.iter().map(|w| w.pending).sum()
+    }
+}
+
 /// The books for all the blood, the drops, and the systems' cost.
 #[derive(Resource, Default)]
 pub struct StainBooks {
-    wounds: Option<Vec<Wound>>,
     /// Game seconds since the start.
     clock: f32,
     /// Liters: bled from the wounds, run straight into the water, and dripped off the skin.
@@ -760,6 +776,8 @@ pub struct StainBooks {
     /// Drops: landed in water, landed on the ground.
     pub landed_water: f64,
     pub landed_ground: f64,
+    /// The part of `landed_ground` that landed on the dry garden's gravel (`gravel::Blood`).
+    pub landed_gravel: f64,
     /// Blood for the water this frame: point and liters.
     to_water: Vec<(Vec3, f64)>,
     /// Blood gathering into a drop where it leaves the skin: point and liters.
@@ -818,11 +836,25 @@ impl Plugin for StainPlugin {
         }
         app.add_systems(Startup, spawn_drops).add_systems(
             Update,
-            (stain_kimonos, fall_drops, feed_water, report)
+            (
+                give_wounds,
+                stain_kimonos,
+                fall_drops,
+                feed_water,
+                crate::gravel::show_blood,
+                report,
+            )
                 .chain()
                 .after(crate::wet::wet_kimonos)
                 .before(crate::blood::feed_blood),
         );
+    }
+}
+
+/// Every body can be wounded.
+fn give_wounds(mut commands: Commands, bodies: Query<Entity, (With<Body>, Without<Wounds>)>) {
+    for e in &bodies {
+        commands.entity(e).insert(Wounds::default());
     }
 }
 
@@ -934,8 +966,8 @@ fn stain_kimonos(
     wet_args: Res<WetArgs>,
     time: Res<Time<Real>>,
     river: Res<River>,
-    // Wounds are the walker's: a guest's kimono (phase 7) takes none until the duel.
-    bodies: Query<&Body, With<crate::body::WalkerBody>>,
+    // The walker's `--bleed` wounds, and either body's cuts in the duel.
+    mut bodies: Query<(&Body, &mut Wounds, Has<crate::body::WalkerBody>)>,
     mut kimonos: Query<KimonoStain>,
     mut mats: ResMut<Assets<KimonoMaterial>>,
     mut images: ResMut<Assets<Image>>,
@@ -949,15 +981,30 @@ fn stain_kimonos(
     let now = books.clock;
     let pond = crate::pond::pond_water(&river.bed);
     for (e, kimono, mat, mut wet, stained) in &mut kimonos {
-        let Ok(body) = bodies.get(kimono.body) else {
+        let Ok((body, mut wounds, walker)) = bodies.get_mut(kimono.body) else {
             continue;
         };
         let sk = &body.skeleton;
-        if books.wounds.is_none() {
-            books.wounds = Some(place_wounds(sk, &body.layout, &args.wounds));
+        if walker && !wounds.cli {
+            wounds.cli = true;
+            let placed = place_wounds(sk, &body.layout, &args.wounds);
+            wounds.list.extend(placed);
+        }
+        if !wounds.new.is_empty() {
+            let new: Vec<WoundSpec> = wounds
+                .new
+                .drain(..)
+                .map(|w| WoundSpec {
+                    start: now - dt + w.start,
+                    stop: now - dt + w.stop,
+                    ..w
+                })
+                .collect();
+            let placed = place_wounds(sk, &body.layout, &new);
+            wounds.list.extend(placed);
         }
         // Bleeding goes on in game time, whatever the cloth's clock.
-        for w in books.wounds.iter_mut().flatten() {
+        for w in wounds.list.iter_mut() {
             if now > w.spec.start && now - dt < w.spec.stop {
                 let secs = now.min(w.spec.stop) - (now - dt).max(w.spec.start);
                 let l = w.spec.rate as f64 * 1e-3 * secs.max(0.0) as f64;
@@ -1038,7 +1085,7 @@ fn stain_kimonos(
 
         // Each wound's blood runs down the body to the cloth, the water or the ground.
         let spheres = cloth.spheres();
-        for wd in books.wounds.iter_mut().flatten() {
+        for wd in wounds.list.iter_mut() {
             if wd.pending <= 0.0 {
                 continue;
             }
@@ -1283,6 +1330,7 @@ fn fall_drops(
     time: Res<Time<Real>>,
     river: Res<River>,
     world: Option<Res<crate::walk::WalkWorld>>,
+    mut gravel: Option<ResMut<crate::gravel::Gravel>>,
     clock: Res<crate::ripple::PondClock>,
     mut events: ResMut<crate::ripple::PondEvents>,
     mut drops: ResMut<BloodDrops>,
@@ -1314,6 +1362,21 @@ fn fall_drops(
             return false;
         }
         let ground = world.as_ref().map_or(f32::MIN, |w| w.ground(&river.bed, p));
+        // On the dry garden's gravel, blood lands on the sand's surface and stays there.
+        let uv = crate::scenery::garden_uv(p.x, p.y);
+        let on_gravel = (0.0..crate::scenery::GARDEN_U).contains(&uv.x)
+            && (0.0..crate::scenery::GARDEN_V).contains(&uv.y);
+        if on_gravel && let Some(g) = gravel.as_deref_mut() {
+            let top = g.height_at(uv).max(ground);
+            if d.pos.y <= top {
+                let (du, dv) = (g.field.du, g.field.dv);
+                g.blood.land(uv.x / du, uv.y / dv, d.liters);
+                books.landed_ground += d.liters as f64;
+                books.landed_gravel += d.liters as f64;
+                return false;
+            }
+            return true;
+        }
         if d.pos.y <= ground {
             books.landed_ground += d.liters as f64;
             return false;
@@ -1356,7 +1419,9 @@ fn feed_water(
 /// Every 600 frames: the systems' cost and the books.
 fn report(
     drops: Res<BloodDrops>,
+    gravel: Option<Res<crate::gravel::Gravel>>,
     stains: Query<&Stained>,
+    wounds: Query<&Wounds>,
     mut books: ResMut<StainBooks>,
     sources: Res<crate::blood::BloodSources>,
 ) {
@@ -1389,7 +1454,7 @@ fn report(
             .map(|&t| s.stain.b[t as usize])
             .fold(peak, f32::max);
     }
-    let pending: f64 = books.wounds.iter().flatten().map(|w| w.pending).sum();
+    let pending: f64 = wounds.iter().map(Wounds::pending).sum();
     let flight: f64 = drops.list.iter().map(|d| d.liters as f64).sum();
     let ml = 1e3;
     // The blood that left the wounds, against where it is now.
@@ -1433,6 +1498,17 @@ fn report(
         met,
         books.gap * 100.0
     );
+    if let Some(g) = gravel.as_deref()
+        && books.landed_gravel > 0.0
+    {
+        debug!(
+            "stain: on the gravel {:.3} mL landed, {:.3} mL held on {} points (books off by {:.2e} mL)",
+            books.landed_gravel * ml,
+            g.blood.held() * ml,
+            g.blood.points(),
+            (books.landed_gravel - g.blood.held()) * ml
+        );
+    }
     books.busy = [0.0; 2];
     books.peak = 0.0;
 }
