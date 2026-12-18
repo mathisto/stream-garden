@@ -1,4 +1,4 @@
-"""Builds rill's sakura (Somei-Yoshino cherry in full bloom) in Blender, from parameters.
+"""Builds Stream Garden's sakura (Somei-Yoshino cherry in full bloom) in Blender, from parameters.
 
 Run headless:
     blender -b --factory-startup --python tools/blender/sakura.py -- --out assets/models/sakura

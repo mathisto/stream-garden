@@ -1,4 +1,4 @@
-"""Builds rill's karikomi, clipped shrub mounds of satsuki azalea, tsuge (Japanese box) and
+"""Builds Stream Garden's karikomi, clipped shrub mounds of satsuki azalea, tsuge (Japanese box) and
 inutsuge (Japanese holly), some in late-spring flower, and exports each as glTF.
 
 Run headless:

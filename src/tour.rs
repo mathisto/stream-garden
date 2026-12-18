@@ -1,5 +1,5 @@
 //! A batch of screenshots in one run, for comparing seasons and times of day without paying
-//! for a startup per shot: `RILL_TOUR=stops.txt rill --shot unused.png --after 100000`.
+//! for a startup per shot: `RILL_TOUR=stops.txt stream-garden --shot unused.png --after 100000`.
 //!
 //! Each line of the file is one stop, `CAM SEASON DUSK NIGHT PATH`, where CAM is a preset camera
 //! number or six comma-separated numbers (eye, then target) as `--view` takes them; blank lines

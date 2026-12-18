@@ -1,7 +1,7 @@
 // Shallow-water solver on the GPU: the same scheme as src/sim.rs, one entry point per pass.
 //
 // The CPU solver is the reference: each pass here mirrors the function of the same name there,
-// and `rill --gpu-check` runs both from one state and compares them.
+// and `stream-garden --gpu-check` runs both from one state and compares them.
 //
 // Buffers, all f32:
 //   bed:     bed with rocks (nx*nz) | bare ground (nx*nz)

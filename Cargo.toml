@@ -1,9 +1,9 @@
 [package]
-name = "rill"
+name = "stream-garden"
 version = "0.1.0"
 edition = "2024"
 description = "A first-person Japanese garden around a stream simulated on the GPU."
-repository = "https://github.com/mathisto/rill"
+repository = "https://github.com/mathisto/stream-garden"
 license = "MIT OR Apache-2.0"
 publish = false
 

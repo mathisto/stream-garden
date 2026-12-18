@@ -3,12 +3,12 @@
 For each clip, its loudness: the mean level for loops, and the loudest second for one-shots
 (bell, knock, pour). A positioned clip counts as the mono mix its panner makes; a clip that
 plays everywhere (the stream's beds) as the sum of its channels. For each camera,
-`rill --audio-check` (muted) lists every positioned sound with its gain times the panner's
+`stream-garden --audio-check` (muted) lists every positioned sound with its gain times the panner's
 distance attenuation, in dB. A layer's level at the listener is
 then about clip level + that figure, summed by energy over the layer's sources. This leaves out
 the panner's muffling and masking, so treat differences under 3 dB as noise; it is for catching
 a layer that drowns the rest or vanishes. The river is summed over the stream's voices, whichever
-option plays (`--stream a|b|c|d|e`, passed through to rill), and the leaves over the trees, with
+option plays (`--stream a|b|c|d|e`, passed through to Stream Garden), and the leaves over the trees, with
 the clip the leaf option plays (`--leaves a|b|c|d`, passed through too).
 
     python tools/mix.py [--cams 9,7,6,4] [--dusk 0,1] [--stream a] [--leaves a]
@@ -22,7 +22,7 @@ import sys
 import numpy as np
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-EXE = os.path.join(ROOT, "target", "release", "rill.exe")
+EXE = os.path.join(ROOT, "target", "release", "stream-garden.exe")
 ONE_SHOTS = {"bell", "shishi_knock_2", "shishi_dump"}
 # The clip each leaf option plays (`audio::LeafStyle::clips`); for two-microphone options, the
 # first, as the two are cut to the same loudness.

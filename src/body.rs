@@ -1494,7 +1494,7 @@ impl BodyArgs {
     }
 }
 
-/// Time spent posing bodies, logged every 600 frames at `RUST_LOG=rill=debug`.
+/// Time spent posing bodies, logged every 600 frames at `RUST_LOG=stream_garden=debug`.
 #[derive(Resource, Default)]
 pub(crate) struct BodyTiming {
     total: f64,

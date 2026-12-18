@@ -44,7 +44,7 @@ ACG_SETS = {
 }
 ACG_MAPS = {"Color": "diff", "Roughness": "rough", "NormalGL": "nor_gl", "Opacity": "opacity"}
 MAPS = {"Diffuse": "diff", "Rough": "rough", "nor_gl": "nor_gl", "Mask": "mask", "Displacement": "disp"}
-AGENT = {"User-Agent": "rill-texture-fetch/1.0"}
+AGENT = {"User-Agent": "stream-garden-texture-fetch/1.0"}
 
 
 def get(url):

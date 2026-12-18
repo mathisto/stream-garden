@@ -1,4 +1,4 @@
-"""Builds rill's garden pine, a cloud-pruned Japanese black pine (kuromatsu niwaki), and exports
+"""Builds the garden's pine, a cloud-pruned Japanese black pine (kuromatsu niwaki), and exports
 it as glTF.
 
 Run headless:

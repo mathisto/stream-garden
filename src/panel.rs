@@ -252,7 +252,7 @@ pub fn panel(
 
     let mut root = egui::Ui::new(
         ctx.clone(),
-        "rill-root".into(),
+        "stream-garden-root".into(),
         egui::UiBuilder::new()
             .layer_id(egui::LayerId::background())
             .max_rect(ctx.viewport_rect()),
@@ -506,7 +506,7 @@ pub fn panel(
                 });
 
                 egui::CollapsingHeader::new("Sound").default_open(false).show(ui, |ui| {
-                    ui.checkbox(&mut muted, "Muted (M)").on_hover_text("rill starts muted; run it with --sound to start with sound on.");
+                    ui.checkbox(&mut muted, "Muted (M)").on_hover_text("Stream Garden starts muted; run it with --sound to start with sound on.");
                     egui::Grid::new("sound").num_columns(2).show(ui, |ui| {
                         slider(ui, "Music", "Volume of the koto playing Sakura Sakura. 0 silences it.", &mut s.music, 0.0..=1.0, "");
                         let hint = "Switch how the river sounds, to compare by ear at one place. Hover an option for what it is.";

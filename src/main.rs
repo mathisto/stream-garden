@@ -1,4 +1,4 @@
-//! rill: a mountain stream simulated as shallow water, flowing past photo-scanned rocks, with
+//! Stream Garden: a mountain stream simulated as shallow water, flowing past photo-scanned rocks, with
 //! sound that follows the flow.
 //!
 //! Controls: WASD walks (shift is brisk), the right mouse button turns your head, E sits on a bench
@@ -13,18 +13,18 @@
 //! is the reference it is checked against.
 //!
 //! Headless checks:
-//! * `rill --cam 1 --shot shots/cam1.png` renders, saves and exits;
-//! * `rill --gpu-check` runs the GPU and CPU solvers from one state and compares them;
-//! * `rill --bench 40` runs 40 substeps a frame and reports the frame time;
-//! * `rill --drop X,Z,R` drops a rock of radius R at (X, Z) halfway through a scripted shot (repeat
+//! * `stream-garden --cam 1 --shot shots/cam1.png` renders, saves and exits;
+//! * `stream-garden --gpu-check` runs the GPU and CPU solvers from one state and compares them;
+//! * `stream-garden --bench 40` runs 40 substeps a frame and reports the frame time;
+//! * `stream-garden --drop X,Z,R` drops a rock of radius R at (X, Z) halfway through a scripted shot (repeat
 //!   it for more; each lands on the ones before it), and `--spring X,Z` places a spring there;
-//! * `rill --rake U0,V0,U1,V1` rakes a stroke across the dry garden's gravel (meters along and
+//! * `stream-garden --rake U0,V0,U1,V1` rakes a stroke across the dry garden's gravel (meters along and
 //!   across its bed) halfway through a scripted shot, and `--prints U0,V0,U1,V1` walks a line of
 //!   footprints across it;
-//! * `rill --walk X0,Z0,X1,Z1` walks that line from the first frame of a scripted shot, and `--pose
+//! * `stream-garden --walk X0,Z0,X1,Z1` walks that line from the first frame of a scripted shot, and `--pose
 //!   stand|sit|kneel` starts in that posture at `--view` (see `walk.rs`);
-//! * `rill --audio-check --cam 3` lists every positioned sound and its level from that camera;
-//! * `rill --stats` prints flow statistics from the CPU solver and exits.
+//! * `stream-garden --audio-check --cam 3` lists every positioned sound and its level from that camera;
+//! * `stream-garden --stats` prints flow statistics from the CPU solver and exits.
 
 mod aa;
 mod audio;
@@ -269,7 +269,7 @@ struct GpuCheck {
 struct Hud;
 
 /// The assets folder: beside Cargo.toml under `cargo run`, otherwise the nearest `assets`
-/// folder above the executable (so `target/release/rill.exe` finds the repo's).
+/// folder above the executable (so `target/release/stream-garden.exe` finds the repo's).
 pub(crate) fn assets_dir() -> PathBuf {
     if let Ok(d) = std::env::var("CARGO_MANIFEST_DIR") {
         return PathBuf::from(d).join("assets");
@@ -486,7 +486,7 @@ fn main() {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "rill".into(),
+                    title: "Stream Garden".into(),
                     resolution: (1600, 900).into(),
                     present_mode,
                     // Opens behind whatever has focus, so a launch never pulls the owner out
@@ -1893,7 +1893,7 @@ fn keys(
             .unwrap_or(0);
         commands
             .spawn(Screenshot::primary_window())
-            .observe(save_to_disk(format!("shots/rill-{stamp}.png")));
+            .observe(save_to_disk(format!("shots/stream-garden-{stamp}.png")));
     }
 }
 

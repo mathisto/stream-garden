@@ -1872,9 +1872,9 @@ mod tests {
         assert!(parse_script("1.0 walker dance").is_err());
         assert!(parse_script("1.0 nobody draw").is_err());
         let args = |v: &[&str]| DuelArgs::parse(v.iter().map(|s| s.to_string()));
-        assert!(!args(&["rill"]).active());
-        assert!(args(&["rill", "--duel-script"]).active());
-        assert!(args(&["rill", "--duel-script", "--shot", "x.png"]).active());
+        assert!(!args(&["stream-garden"]).active());
+        assert!(args(&["stream-garden", "--duel-script"]).active());
+        assert!(args(&["stream-garden", "--duel-script", "--shot", "x.png"]).active());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-"""Copy NVIDIA's DLSS runtime next to a DLSS build of rill.
+"""Copy NVIDIA's DLSS runtime next to a DLSS build of Stream Garden.
 
 A build with `--features dlss` links NVIDIA's NGX loader statically, but the DLSS model itself is
 a DLL the driver loads at run time from the folder the exe sits in. This copies it there from the

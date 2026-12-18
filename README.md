@@ -1,13 +1,16 @@
-# rill
+# Stream Garden
 
 A Japanese garden you walk through in first person, built around a mountain stream simulated on the GPU.
 Rust, [Bevy](https://bevy.org) 0.20.1, native Windows.
 
 ![Sakura over the river and the vermilion bridge](docs/images/river-bridge.jpg)
 
-**Nobody is working on rill right now.** We built it in six days, 2026-12-12 to 2026-12-17, then stopped. It is
+**Nobody is working on Stream Garden right now.** We built it in six days, 2026-12-12 to 2026-12-17, then stopped. It is
 a tech demo: it builds and runs, there is no goal to play toward, and parts of it are rough. The sections below
 say which parts. If you want to continue it, please do.
+
+Until 2026-12-18 the project was called rill, an old word for a small stream. The research notes and the `RILL_`
+environment variables still use that name.
 
 | | |
 |---|---|
@@ -42,7 +45,7 @@ sword duel, because we wanted to see water, sand and blood move through cloth.
 - **The cloth costs more than we budgeted.** One kimono takes 1.8 to 2.7 ms of CPU time a frame (the target was
   1.5), and two standing figures take 4.2 to 4.8 ms (the target was 3). It also stretches and cuts into the body
   more than we wanted.
-- **Some sounds have had no real listening test.** Many were added while rill ran muted, and we checked them by
+- **Some sounds have had no real listening test.** Many were added while Stream Garden ran muted, and we checked them by
   measurement only.
 - **Surface relief on the bark** is barely visible from where you normally stand.
 - **Camera 10 is blocked.** The preset on the pavilion's back bench now sits behind the guest's shoulder. Start with
@@ -83,7 +86,7 @@ python -I tools/fetch_textures.py   # CC0 texture scans, also into assets/vendor
 cargo run --release -- --sound
 ```
 
-Without `--sound`, rill starts muted; M turns the sound on. WASD walks, the right mouse button turns your head, and
+Without `--sound`, Stream Garden starts muted; M turns the sound on. WASD walks, the right mouse button turns your head, and
 the panel on the right holds the river, weather, season and time of day.
 
 ## Controls
@@ -125,7 +128,7 @@ and springs, P pauses, M turns the sound on and off, 1-9 and 0 jump
 to reference cameras (flying), F12 saves a screenshot, H hides the settings panel. O enters photo mode:
 the interface hides and the camera takes a lens focused where the middle of the frame meets the ground;
 comma and period set the aperture (f/1.4 to f/11), minus and equals the focal length (18 to 135 mm),
-and O leaves (`src/photo.rs`). rill starts muted and
+and O leaves (`src/photo.rs`). Stream Garden starts muted and
 opens its window behind whatever has focus, so it can run beside a game; click the window to use
 it, and `cargo run --release -- --sound` starts it with sound on.
 
@@ -254,7 +257,7 @@ clouds' are in `docs/research/2026-12-16-cost.md`).
 A build with the `dlss` cargo feature adds NVIDIA's DLSS to the Anti-aliasing setting: `--aa dlaa`
 anti-aliases at full size, and `--aa dlss` (Quality, 67% render scale), `dlss-balanced` (58%) and
 `dlss-performance` (50%) render smaller and upscale. It needs an RTX card and runs on Vulkan, which
-rill already uses on Windows; without DLSS support at run time it falls back to TAA. The normal build
+Stream Garden already uses on Windows; without DLSS support at run time it falls back to TAA. The normal build
 needs none of this. DLAA is the mode to use: sharper and calmer than TAA for about 0.6 ms of GPU
 time, and with its sharpening at 0.6 it matches SMAA's detail on the sakura at half size with 44% less flicker. The upscaling modes are experimental: they save under 1 ms at this size, and `src/aa.rs` works
 around a Bevy 0.20.1 bug that drew the river and the pond at the window's size under them. Building it needs NVIDIA's DLSS SDK v310.9.1 (the version `dlss_wgpu` 6.0.0
@@ -269,7 +272,7 @@ python -P tools/dlss_dll.py          # nvngx_dlss.dll and NVIDIA's license next 
 cargo run --release --features dlss -- --aa dlaa
 ```
 
-The DLL must sit beside `rill.exe`, or DLSS reports itself unsupported and TAA runs. Shipping a
+The DLL must sit beside `stream-garden.exe`, or DLSS reports itself unsupported and TAA runs. Shipping a
 DLSS build means shipping NVIDIA's `nvngx_dlss.dll` (the release one, never the `dev` one) with
 the SDK's `LICENSE.txt` and the third-party notices in sections 9.5 and 9.6 of
 `doc/DLSS_Programming_Guide_Release.pdf`; the SDK itself is not ours to redistribute. Under the

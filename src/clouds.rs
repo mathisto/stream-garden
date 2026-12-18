@@ -343,7 +343,7 @@ type DomeParts = (
 /// things that read its motion. To check the sky under TAA in a turn, `RILL_SPIN=D` turns the camera D
 /// degrees a frame about the vertical, and `RILL_SKY_MOTION=N` leaves the motion dome out until
 /// frame N, so one run can show the turn without it and then with it:
-/// `RILL_SPIN=1.5 RILL_SKY_MOTION=360 rill --aa taa --burst 1,40 --after 400 --shot s.png`.
+/// `RILL_SPIN=1.5 RILL_SKY_MOTION=360 stream-garden --aa taa --burst 1,40 --after 400 --shot s.png`.
 pub fn follow_camera(
     mut camera: Single<&mut Transform, (With<crate::MainCamera>, Without<CloudDome>)>,
     settings: Res<crate::Settings>,

@@ -1,13 +1,13 @@
-# rill: retrospective and handoff
+# Stream Garden: retrospective and handoff
 
-rill was retired on 2026-12-17, after six days of work (2026-12-12 to 2026-12-17). The owner
+Stream Garden was retired on 2026-12-17, after six days of work (2026-12-12 to 2026-12-17). The owner
 moved to another project and asked that the code, the research and the lessons survive while the
 build output and the workshop scratch go. This note is the entry point for anyone who comes back:
-what rill is, what it does, what we learned, where everything lives and how to pick it up again.
+what Stream Garden is, what it does, what we learned, where everything lives and how to pick it up again.
 The README remains the full feature and module reference; the dated notes in `docs/research/` hold
 the evidence behind each decision.
 
-## What rill is
+## What Stream Garden is
 
 A Japanese garden you walk through in first person, built around a mountain stream simulated as
 shallow water on the GPU, written in Rust on Bevy 0.20.1 for native Windows. It began as a water lab
@@ -26,7 +26,7 @@ The linter, clippy, shows 4 warnings, all old.
 
 | Date | What happened |
 |---|---|
-| 2026-12-12 | The decisions: Rust and Bevy, native Windows only, a grid shallow-water solver in the style of Chentanez and Müller with particles only for spray. The solver moved to GPU compute the same day, with the CPU solver kept as the reference (`--gpu-check`). Steam Audio gave ray-traced sound. Rock painting, stacking and a spring brush; the settings panel. rill starts muted and its window opens unfocused, because the owner plays games on the same PC. |
+| 2026-12-12 | The decisions: Rust and Bevy, native Windows only, a grid shallow-water solver in the style of Chentanez and Müller with particles only for spray. The solver moved to GPU compute the same day, with the CPU solver kept as the reference (`--gpu-check`). Steam Audio gave ray-traced sound. Rock painting, stacking and a spring brush; the settings panel. Stream Garden starts muted and its window opens unfocused, because the owner plays games on the same PC. |
 | 2026-12-13 | Sixty-odd short passes turned the stream into a garden: our own sakura, maples, bamboo, pine, shrubs, lanterns, tsukubai and pavilion from headless Blender scripts; the koi pond with a planar mirror; dusk; fireflies; mist; scanned CC0 materials; gravel you can rake; clouds; the koi with their own shoal behavior, rig and skin. |
 | 2026-12-14 | Walking, sitting and kneeling; the furin; a physical shishi-odoshi that fills, tips and knocks (the owner called it "ON POINT"). Steam Audio was removed: the river sounded loud, thin and metallic through it. Recorded stream and leaf options replaced the synthesized ones. Volumetric clouds; relief mapping on bark. |
 | 2026-12-15 | Demo fixes, dragonflies with real species, lily pads, the pine rebuilt, the dry garden's edge. Then an overnight run of parallel agents in "lanes" on the night plan: full-moon night, stars, haze, dawn, photo mode, night sounds. |
@@ -66,7 +66,7 @@ The README's "The garden" and "Layout" sections list every feature and module. I
   cuts with motion solved from phone video, and stopped before filming anything. That plan is
   personal, so it is not in the public repository.
 - **Owner calls never made.** SMAA or TAA as the default, the night haze look, the warbler's gain,
-  the DLSS license. Many sounds were added while the owner played with rill muted and were never
+  the DLSS license. Many sounds were added while the owner played with Stream Garden muted and were never
   heard by them.
 - **Rendering.** Relief mapping on bark barely shows at normal distance; self-shadowing relief and
   displaced trunks were planned and not built. Fog under TAA over the reactive river still flickers
@@ -145,7 +145,7 @@ The README's "The garden" and "Layout" sections list every feature and module. I
 
 ### Working on this PC
 
-- The owner plays games on the same machine. rill starts muted and unfocused, scripted runs ignore
+- The owner plays games on the same machine. Stream Garden starts muted and unfocused, scripted runs ignore
   input, and Satisfactory holds about 10 GB of the GPU, so benchmarks are noisy: alternate old and
   new builds and take medians of three.
 - Parallel agents worked in lane copies under `.scratch/lanes/` with a shared GPU lock and an assets
@@ -194,7 +194,7 @@ nothing made from it is in git, and its derived maps live only in `assets/vendor
 6. Read the cloth doc's Status section before touching the body, cloth or duel; it ends with notes
    written for the next phase.
 
-The public copy is <https://github.com/mathisto/rill>. Its history leaves out the capture plan and a
+The public copy is <https://github.com/mathisto/stream-garden>. Its history leaves out the capture plan and a
 third-party set of Blender how-to files (EL4CTEO's blender-skills 2.0.0, MIT) that earlier commits held.
 Many notes point at `.scratch/` for shots and logs; that folder was deleted at retirement, so those
 paths are a record of where the evidence was, and no longer lead anywhere.

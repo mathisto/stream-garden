@@ -201,7 +201,7 @@ def main() -> None:
     d = ImageDraw.Draw(sheet)
     d.text(
         (14, 12),
-        "rill night sounds: shipped clips (spectrograms, 65 dB range) against documented features of the real species (dashed)",
+        "Stream Garden night sounds: shipped clips (spectrograms, 65 dB range) against documented features of the real species (dashed)",
         fill=FG,
         font=font(20),
     )

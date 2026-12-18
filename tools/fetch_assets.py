@@ -1,4 +1,4 @@
-"""Fetch rill's third-party assets into assets/vendor/ and record provenance.
+"""Fetch Stream Garden's third-party assets into assets/vendor/ and record provenance.
 
 Every asset is free to use: CC0 unless the table says otherwise. Downloads are not committed
 (assets/vendor/ is gitignored); this script and assets/PROVENANCE.csv are, so a fresh checkout
@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VENDOR = ROOT / "assets" / "vendor"
-UA = {"User-Agent": "rill-asset-fetch/0.1"}
+UA = {"User-Agent": "stream-garden-asset-fetch/0.1"}
 
 # Poly Haven photo-scanned rocks, CC0. https://polyhaven.com/license
 POLYHAVEN_ROCKS = [

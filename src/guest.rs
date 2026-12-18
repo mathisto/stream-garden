@@ -749,9 +749,9 @@ mod tests {
     #[test]
     fn npc_zero_spawns_nothing() {
         let args = |v: &[&str]| GuestArgs::parse(v.iter().map(|s| s.to_string()));
-        assert_eq!(args(&["rill"]).count, 1);
-        assert_eq!(args(&["rill", "--npc", "0"]).count, 0);
-        assert_eq!(args(&["rill", "--cam", "3", "--npc", "1"]).count, 1);
+        assert_eq!(args(&["stream-garden"]).count, 1);
+        assert_eq!(args(&["stream-garden", "--npc", "0"]).count, 0);
+        assert_eq!(args(&["stream-garden", "--cam", "3", "--npc", "1"]).count, 1);
         for (count, want) in [(0usize, 0usize), (1, 0)] {
             // With no world to sit in, even a guest that is asked for does not appear; with
             // `--npc 0` the system does nothing at all.

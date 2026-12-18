@@ -62,7 +62,7 @@ pub struct WaterEmitter {
     pub chute: bool,
 }
 
-/// Whether the main bus is silent. On by default, so rill can run beside a game; `--sound` or M
+/// Whether the main bus is silent. On by default, so Stream Garden can run beside a game; `--sound` or M
 /// turns it off.
 #[derive(Resource)]
 pub struct SoundMode {
