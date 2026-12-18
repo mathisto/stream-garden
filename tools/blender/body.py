@@ -6,11 +6,15 @@ its user data folder (see `docs/ASSETS.md`). We keep both in an isolated Blender
 the owner's own Blender is untouched:
 
     BLENDER_USER_RESOURCES=.scratch/cloth/blender_user \
-        blender -b --python tools/blender/body.py -- --out assets/models/body [--review]
+        blender -b --python tools/blender/body.py -- --out assets/models/body [--review] [--guest]
 
 (no `--factory-startup`: that would turn the extension off).
 
 Output: <out>/body.glb, <out>/stats.json, and with --review <out>/review/{front,side}.png.
+With `--guest` it builds the pavilion's guest instead (phase 7): <out>/guest.glb,
+<out>/guest_stats.json and <out>/review_guest/. The guest is the same generator with other
+numbers: a man of about 55, 1.70 m, a little heavier and more muscled, the middle-aged skin,
+slicked-back hair, and a broader, squarer face from MakeHuman's face targets.
 
 What it does:
 
@@ -63,6 +67,36 @@ BROWS = "eyebrows/eyebrow001/eyebrow001.mhclo"
 BROWS_TEX = "eyebrows/eyebrow001/eyebrow001.png"
 HAIR = "hair/short02/short02.mhclo"
 
+# The guest in the pavilion (`--guest`): the same generator with other numbers. Face targets are
+# MakeHuman's own (MPFB's `data/targets`), loaded as shape keys before the rig is fitted.
+GUEST = {
+    "name": "guest",
+    "stature": 1.70,
+    "macro": dict(
+        MACRO,
+        age=0.74,
+        muscle=0.6,
+        weight=0.6,
+        proportions=0.55,
+        height=0.55,
+    ),
+    "skin": "skins/middleage_asian_male/middleage_asian_male.mhmat",
+    "hair": "hair/short04/short04.mhclo",
+    "face": {
+        "head-square": 0.45,
+        "chin-width-incr": 0.35,
+        "chin-prominent-incr": 0.25,
+        "nose-scale-horiz-incr": 0.3,
+        "nose-hump-incr": 0.25,
+        "nose-flaring-incr": 0.2,
+        "eyebrows-angle-down": 0.35,
+        "l-cheek-bones-incr": 0.4,
+        "r-cheek-bones-incr": 0.4,
+        "head-age-incr": 0.3,
+    },
+}
+WALKER = {"name": "body", "stature": STATURE, "macro": MACRO, "skin": SKIN, "hair": HAIR, "face": {}}
+
 # Plain names for the game_engine rig's bones; the ones not listed keep their names.
 RENAME = {
     "Root": "root",
@@ -81,7 +115,8 @@ RENAME = {
 
 def args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    out = {"out": "assets/models/body", "review": False, "blend": False, "spheres": True}
+    out = {"out": "assets/models/body", "review": False, "blend": False, "spheres": True,
+           "who": WALKER}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -92,6 +127,8 @@ def args():
             out["review"] = True
         elif a == "--blend":
             out["blend"] = True
+        elif a == "--guest":
+            out["who"] = GUEST
         i += 1
     return out
 
@@ -105,7 +142,7 @@ def mpfb():
     return HumanService, LocationService, TargetService
 
 
-def make_human():
+def make_human(who):
     """The MPFB human, rigged, with eyes and eyebrows: (armature, body, [extras])."""
     HumanService, LocationService, TargetService = mpfb()
     data = LocationService.get_user_data()
@@ -115,13 +152,18 @@ def make_human():
         extra_vertex_groups=True,
         feet_on_ground=True,
         scale=0.1,
-        macro_detail_dict=MACRO,
+        macro_detail_dict=who["macro"],
     )
     human.name = "body"
+    for target, weight in who["face"].items():
+        path = TargetService.target_full_path(target)
+        if path is None:
+            raise SystemExit(f"no MakeHuman target {target}")
+        TargetService.load_target(human, path, weight=weight)
     rig = HumanService.add_builtin_rig(human, "game_engine", import_weights=True)
     extras = []
-    kinds = {EYES: "Eyes", BROWS: "Eyebrows", HAIR: "Hair"}
-    for clo in (EYES, BROWS, HAIR):
+    kinds = {EYES: "Eyes", BROWS: "Eyebrows", who["hair"]: "Hair"}
+    for clo in (EYES, BROWS, who["hair"]):
         before = set(bpy.data.objects)
         HumanService.add_mhclo_asset(
             os.path.join(data, clo),
@@ -143,12 +185,12 @@ def apply_modifiers(ob, keep=("ARMATURE",)):
         bpy.ops.object.modifier_apply(modifier=m.name)
 
 
-def stature_scale(rig, meshes):
-    """Scales the rig and its meshes so the body stands `STATURE` tall, feet at z = 0."""
+def stature_scale(rig, meshes, stature):
+    """Scales the rig and its meshes so the body stands `stature` tall, feet at z = 0."""
     body = meshes[0]
     zs = [(body.matrix_world @ v.co).z for v in body.data.vertices]
     lo, hi = min(zs), max(zs)
-    k = STATURE / (hi - lo)
+    k = stature / (hi - lo)
     print(f"body: MPFB height {hi - lo:.3f} m, scaled by {k:.4f}")
     for ob in bpy.data.objects:
         ob.select_set(False)
@@ -262,10 +304,10 @@ def principled(name, color_img=None, rough=0.5, alpha_clip=False, sss=0.0, color
     return mat
 
 
-def dress(rig, body, head, data):
+def dress(rig, body, head, data, who):
     """Plain glTF materials: skin on body and head, a white cotton brief painted onto the hips,
     then eyes, eyebrows and hair on the head by the names MPFB gave their slots."""
-    skin_dir = os.path.join(data, os.path.dirname(SKIN))
+    skin_dir = os.path.join(data, os.path.dirname(who["skin"]))
     tex = [f for f in os.listdir(skin_dir) if f.endswith(".png")][0]
     skin = principled("skin", image(os.path.join(skin_dir, tex), "skin_color"), rough=0.55)
     cotton = principled("undergarment", rough=0.9, color=(0.78, 0.76, 0.72, 1.0))
@@ -273,9 +315,10 @@ def dress(rig, body, head, data):
     brows = principled(
         "brows", image(os.path.join(data, BROWS_TEX), "brow_color"), rough=0.7, alpha_clip=True
     )
-    hair_dir = os.path.join(data, os.path.dirname(HAIR))
+    hair_dir = os.path.join(data, os.path.dirname(who["hair"]))
+    hair_tex = os.path.basename(who["hair"]).replace(".mhclo", "_diffuse.png")
     hair = principled(
-        "hair", image(os.path.join(hair_dir, "short02_diffuse.png"), "hair_color"), rough=0.6,
+        "hair", image(os.path.join(hair_dir, hair_tex), "hair_color"), rough=0.6,
         alpha_clip=True,
     )
     body.data.materials.clear()
@@ -363,9 +406,9 @@ def bone_spheres(rig, body):
     return out
 
 
-def review(out, rig):
+def review(out, rig, folder="review"):
     """Front and side renders with a plain three-point light, Eevee."""
-    os.makedirs(os.path.join(out, "review"), exist_ok=True)
+    os.makedirs(os.path.join(out, folder), exist_ok=True)
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_EEVEE"
     sc.render.resolution_x = 900
@@ -390,7 +433,7 @@ def review(out, rig):
         cam.location = loc
         d = Vector((0, 0, 0.9)) - Vector(loc)
         cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
-        sc.render.filepath = os.path.join(out, "review", name + ".png")
+        sc.render.filepath = os.path.join(out, folder, name + ".png")
         bpy.ops.render.render(write_still=True)
 
 
@@ -399,16 +442,18 @@ def main():
     out = os.path.abspath(a["out"])
     os.makedirs(out, exist_ok=True)
     bpy.ops.wm.read_homefile(use_empty=True)
-    rig, body, extras, data = make_human()
+    who = a["who"]
+    name = who["name"]
+    rig, body, extras, data = make_human(who)
     for ob in [body] + extras:
         apply_modifiers(ob)
-    stature_scale(rig, [body] + extras)
+    stature_scale(rig, [body] + extras, who["stature"])
     rename_bones(rig, [body] + extras)
     bones = {b.name for b in rig.data.bones}
     for ob in [body] + extras:
         limit_weights(ob, bones)
     head = split_head(body, extras)
-    dress(rig, body, head, data)
+    dress(rig, body, head, data, who)
     tris = {"body": triangulate(body), "body_head": triangulate(head)}
     print("triangles", tris)
     spheres = bone_spheres(rig, body)
@@ -443,7 +488,7 @@ def main():
         o.select_set(o in (rig, body, head, eyes))
     bpy.context.view_layer.objects.active = rig
     bpy.ops.export_scene.gltf(
-        filepath=os.path.join(out, "body.glb"),
+        filepath=os.path.join(out, name + ".glb"),
         export_format="GLB",
         use_selection=True,
         export_yup=True,
@@ -458,17 +503,18 @@ def main():
     )
     stats = {
         "tris": tris,
-        "stature_m": STATURE,
+        "stature_m": who["stature"],
         "eyes": [0.0, round(mid.z, 4), round(-front, 4)],
         "joints": joints,
         "spheres": spheres,
     }
-    with open(os.path.join(out, "stats.json"), "w") as f:
+    stats_name = "stats.json" if name == "body" else name + "_stats.json"
+    with open(os.path.join(out, stats_name), "w") as f:
         json.dump(stats, f, indent=1)
     if a["blend"]:
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "body.blend"))
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, name + ".blend"))
     if a["review"]:
-        review(out, rig)
+        review(out, rig, "review" if name == "body" else "review_" + name)
 
 
 main()

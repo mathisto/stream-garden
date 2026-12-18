@@ -827,6 +827,29 @@ impl WalkWorld {
         &self.seats
     }
 
+    /// Makes room for someone seated at `hips` with their feet at `feet` (the pavilion's guest,
+    /// `guest.rs`): a solid `r` round them that the walker walks round, and no place to sit on
+    /// a bench within `r` of their hips. A bench cut in two keeps its longer part.
+    pub fn seat_guest(&mut self, hips: Vec2, feet: Vec2, r: f32) {
+        self.solids.push(Solid::capsule(hips, feet, r));
+        for bench in &mut self.benches {
+            let ab = bench.b - bench.a;
+            let len = ab.length();
+            if len < 1e-4 || bench.nearest(hips).distance(hips) > r {
+                continue;
+            }
+            let t = (hips - bench.a).dot(ab) / len;
+            let (cut0, cut1) = (t - r, t + r);
+            let a = bench.a;
+            let dir = ab / len;
+            if cut0 >= len - cut1 {
+                bench.b = a + dir * cut0.max(0.0);
+            } else {
+                bench.a = a + dir * cut1.min(len);
+            }
+        }
+    }
+
     /// The height the feet stand at, at `p`: the bridge's deck, the pavilion's floor, a stepping
     /// stone, or the ground.
     pub fn ground(&self, bed: &Bed, p: Vec2) -> f32 {

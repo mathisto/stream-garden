@@ -57,7 +57,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use crate::body::{self, Body, BodySphere, BodySystems, Skeleton, SphereSpec, WalkerBody, Xf};
+use crate::body::{self, Body, BodySphere, BodySystems, Skeleton, SphereSpec, Xf};
 use crate::bodysurf::{self, Surface};
 use crate::kimono::{self, Garment, KimonoSpec, SkinnedPart};
 use crate::walk::{SeatSlab, WalkWorld};
@@ -453,6 +453,11 @@ pub struct Cloth {
     pub restarts: [u32; 4],
     /// Seconds spent in each part of the step, for profiling.
     pub prof: [f64; 6],
+    /// Substeps a step: `SUBSTEPS` for the walker; fewer for a guest who barely moves
+    /// (`set_rate`).
+    substeps: usize,
+    /// The step's length, s: `STEP` for the walker.
+    step: f32,
 }
 
 /// The per-particle pass of a substep, shared by the threads.
@@ -766,6 +771,8 @@ impl Cloth {
             skin_bones: Vec::new(),
             restarts: [0; 4],
             prof: [0.0; 6],
+            substeps: SUBSTEPS,
+            step: STEP,
             garment,
         };
         cloth.shares(0.0);
@@ -775,7 +782,7 @@ impl Cloth {
     /// Each link's shares of a correction, from the inverse masses and, for bending, the
     /// stiffness and how far the walker kneels.
     fn shares(&mut self, kneel: f32) {
-        let inv_dt2 = (SUBSTEPS as f32 / STEP).powi(2);
+        let inv_dt2 = (self.substeps as f32 / self.step).powi(2);
         for l in &mut self.stretch {
             let (wa, wb) = (self.w[l.a as usize], self.w[l.b as usize]);
             l.ka = wa / (wa + wb);
@@ -792,6 +799,19 @@ impl Cloth {
             l.ka = wa / (wa + wb + alpha);
             l.kb = wb / (wa + wb + alpha);
         }
+    }
+
+    /// Steps `hz` times a second in `n` substeps each, instead of 60 and `SUBSTEPS`; the
+    /// bending compliance follows. `Player` steps it at that rate.
+    pub fn set_rate(&mut self, hz: f32, n: usize) {
+        self.step = 1.0 / hz.max(1.0);
+        self.substeps = n.max(1);
+        self.shares(self.kneel);
+    }
+
+    /// The step's length, s.
+    pub fn step_len(&self) -> f32 {
+        self.step
     }
 
     /// Takes new masses from `mass` (phase 3's wetness changes them).
@@ -1279,7 +1299,7 @@ impl Cloth {
                         let before = touch.len();
                         if me.w[q] != 0.0 {
                             let x = me.x[q];
-                            let step = me.v[q] * STEP;
+                            let step = me.v[q] * me.step;
                             let th = me.thick[q];
                             let margin = th + 0.02 + step.length();
                             touch_near(me, x + step * 0.5, margin, g.sleeve[q], &mut touch);
@@ -1326,7 +1346,7 @@ impl Cloth {
                 continue;
             }
             let x = self.x[q];
-            let margin = self.thick[q] + 0.02 + self.v[q].length() * STEP * 1.5;
+            let margin = self.thick[q] + 0.02 + self.v[q].length() * self.step * 1.5;
             for gr in &self.grp {
                 let r = gr.radius + margin;
                 if x.distance_squared(gr.center) >= r * r {
@@ -1404,13 +1424,14 @@ impl Cloth {
             self.shares(f.kneel);
         }
 
-        let dt = STEP / SUBSTEPS as f32;
+        let substeps = self.substeps;
+        let dt = self.step / substeps as f32;
         lap(0, &mut self.prof);
         let gravity = Vec3A::new(0.0, -9.81, 0.0) * dt;
         let wind = Vec3A::from(f.wind);
         let mut start = vec![Vec3A::ZERO; np];
-        for s in 0..SUBSTEPS {
-            let a = (s + 1) as f32 / SUBSTEPS as f32;
+        for s in 0..substeps {
+            let a = (s + 1) as f32 / substeps as f32;
             // Predict, then the tethers, the skin's leash and the colliders, particle by particle
             // (each reads only its own place and the pinned ones', which are where their skin
             // puts them; on rayon's threads this ran slower in the game, beside Bevy's own
@@ -1589,6 +1610,41 @@ pub struct Kimono {
     mesh: Handle<Mesh>,
     player: Player,
     shown: bool,
+    /// The outfit's name, for the log, and the time spent stepping it.
+    name: &'static str,
+    timing: ClothTiming,
+}
+
+/// What a body wears and how its cloth runs. A body without one wears the walker's.
+#[derive(Component, Clone)]
+pub struct Outfit {
+    pub spec: KimonoSpec,
+    /// The body's model under `assets/`: the skin the drape is pushed off, the tabi's feet and
+    /// the skin hidden under the robe come from it.
+    pub glb: &'static str,
+    pub name: &'static str,
+    /// Cloth steps a second and substeps a step (60 and `SUBSTEPS` for the walker).
+    pub hz: f32,
+    pub substeps: usize,
+    /// How far under the knee joint the skin is hidden beneath the robe, m
+    /// (`kimono::hidden_body`).
+    pub below_knee: f32,
+    /// How far down the forearm from the elbow the skin is hidden in the sleeve, m.
+    pub past_elbow: f32,
+}
+
+impl Outfit {
+    pub fn walker() -> Self {
+        Self {
+            spec: KimonoSpec::walker(),
+            glb: body::BODY_GLB,
+            name: "walker kimono",
+            hz: 1.0 / STEP,
+            substeps: SUBSTEPS,
+            below_knee: 0.03,
+            past_elbow: 0.0,
+        }
+    }
 }
 
 /// Drives a cloth at its fixed 60 Hz from the game's frames, whose length varies.
@@ -1631,16 +1687,17 @@ impl Player {
     pub fn frame(&mut self, cloth: &mut Cloth, f: &Frame, dt: f32) -> usize {
         let c0 = self.clock;
         self.clock += dt;
+        let step = cloth.step_len();
         // At most three steps a frame; a long stall drops time rather than catching up.
-        let n = ((self.clock / STEP + 0.001).floor() as usize).min(3);
+        let n = ((self.clock / step + 0.001).floor() as usize).min(3);
         for j in 0..n {
             if j + 1 == n {
                 self.before.clone_from(&cloth.x);
             }
-            let s = if j + 1 == n && self.clock >= (n + 1) as f32 * STEP * 0.999 {
+            let s = if j + 1 == n && self.clock >= (n + 1) as f32 * step * 0.999 {
                 1.0
             } else {
-                (((j + 1) as f32 * STEP - c0) / dt.max(1e-6)).clamp(0.0, 1.0)
+                (((j + 1) as f32 * step - c0) / dt.max(1e-6)).clamp(0.0, 1.0)
             };
             match &self.prev {
                 Some((model, world, kneel)) if s < 0.999 => {
@@ -1673,7 +1730,7 @@ impl Player {
             }
         }
         self.clock = if n > 0 {
-            (self.clock - n as f32 * STEP).clamp(0.0, STEP)
+            (self.clock - n as f32 * step).clamp(0.0, step)
         } else {
             self.clock
         };
@@ -1684,7 +1741,7 @@ impl Player {
     /// Where to draw each particle at `f`, `clock` after the last step.
     pub fn drawn(&self, cloth: &Cloth, f: &Frame) -> Vec<Vec3A> {
         let carried = cloth.carried(f.model, f.world);
-        let a = (self.clock / STEP).clamp(0.0, 1.0);
+        let a = (self.clock / cloth.step_len()).clamp(0.0, 1.0);
         let lag = pelvis(cloth, f) - self.pelvis[0].lerp(self.pelvis[1], a);
         (0..cloth.particles())
             .map(|q| {
@@ -1702,7 +1759,7 @@ impl Player {
 #[derive(Component)]
 struct Dressed;
 
-#[derive(Resource, Default)]
+#[derive(Default)]
 struct ClothTiming {
     total: f64,
     steps: u32,
@@ -1725,19 +1782,18 @@ impl Plugin for ClothPlugin {
             return;
         }
         app.add_plugins(MaterialPlugin::<KimonoMaterial>::default())
-            .init_resource::<ClothTiming>()
             .add_systems(Startup, weave::load_weave)
             .add_systems(
                 Update,
-                (dress_walker, step_kimonos, hide_covered_skin)
+                (dress_bodies, step_kimonos, hide_covered_skin)
                     .chain()
                     .after(BodySystems),
             );
     }
 }
 
-/// A walker's body not yet dressed.
-type Undressed = (With<WalkerBody>, Without<Dressed>);
+/// A body not yet dressed: the walker's, or a guest's with its `Outfit`.
+type Undressed = Without<Dressed>;
 
 /// The body's skin mesh, waiting to have the triangles under the robe taken out of it.
 #[derive(Component)]
@@ -1797,12 +1853,12 @@ fn bindposes(model: &[Xf]) -> SkinnedMeshInverseBindposes {
         .into()
 }
 
-/// Cuts and drapes the walker's kimono once its body has joints, and puts on the obi, tabi
-/// and zori.
+/// Cuts and drapes each body's kimono once the body has joints, and puts on the obi, tabi and
+/// zori: the walker's, or what its `Outfit` says.
 #[allow(clippy::too_many_arguments)]
-fn dress_walker(
+fn dress_bodies(
     mut commands: Commands,
-    bodies: Query<(Entity, &Body), Undressed>,
+    bodies: Query<(Entity, &Body, Option<&Outfit>), Undressed>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut cloth_mats: ResMut<Assets<KimonoMaterial>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
@@ -1811,21 +1867,26 @@ fn dress_walker(
     assets: Res<AssetServer>,
     weave: Res<weave::Weave>,
 ) {
-    for (e, body) in &bodies {
+    for (e, body, outfit) in &bodies {
         if body.joints.is_empty() {
             continue;
         }
         commands.entity(e).insert(Dressed);
         let t0 = std::time::Instant::now();
         let sk = body.skeleton.clone();
-        let spec = KimonoSpec::walker();
-        let garment = Arc::new(kimono::build(&spec, &sk));
+        let outfit = outfit.cloned().unwrap_or_else(Outfit::walker);
+        let glb = outfit.glb;
+        let spec = outfit.spec.clone();
+        let garment = Arc::new(kimono::build_for(&spec, &sk, glb));
         let mut cloth = Cloth::new(garment.clone(), sk.clone(), body.layout.clone());
+        if outfit.substeps != SUBSTEPS || outfit.hz != 1.0 / STEP {
+            cloth.set_rate(outfit.hz, outfit.substeps);
+        }
         // The spheres, or with `RILL_CLOTH_SKIN=1` the skinned body mesh (`bodysurf`): measured
         // over ten minutes it stretched the cloth more and cost twice as much without keeping
         // the deepest particles out (`docs/research/2026-12-17-cloth-water-blood.md`).
         if std::env::var("RILL_CLOTH_SKIN").is_ok() {
-            match bodysurf::load_cached(&sk, &crate::assets_dir().join(body::BODY_GLB)) {
+            match bodysurf::load_cached(&sk, &crate::assets_dir().join(glb)) {
                 Ok(s) => cloth.set_surface(s),
                 Err(err) => warn!("cloth: colliding with spheres, no skin: {err}"),
             }
@@ -1875,13 +1936,16 @@ fn dress_walker(
             },
         });
         info!(
-            "cloth: kimono of {} particles, {} triangles, {} seams, a {}x{} texel atlas, {:?} weave; cut in {:.1} ms",
+            "cloth: {} of {} particles, {} triangles, {} seams, a {}x{} texel atlas, {:?} weave, {:.0} Hz in {} substeps; cut in {:.1} ms",
+            outfit.name,
             cloth.particles(),
             g.tris.len(),
             g.seams.len(),
             g.atlas.x,
             g.atlas.y,
             weave.kind,
+            outfit.hz,
+            cloth.substeps,
             t0.elapsed().as_secs_f64() * 1e3
         );
         commands.spawn((
@@ -1896,8 +1960,10 @@ fn dress_walker(
                 mesh,
                 player: Player::default(),
                 shown: false,
+                name: outfit.name,
+                timing: ClothTiming::default(),
             },
-            Name::new("walker kimono"),
+            Name::new(outfit.name),
         ));
 
         // The obi, bound in the dress pose; the zori and tabi in the rest pose.
@@ -1953,7 +2019,7 @@ fn dress_walker(
             },
             "hanao",
         );
-        match kimono::tabi(&sk, &crate::assets_dir().join(body::BODY_GLB)) {
+        match kimono::tabi(&sk, &crate::assets_dir().join(glb)) {
             Ok(tabi) => put_on(
                 &tabi,
                 &rest_bind,
@@ -1966,7 +2032,12 @@ fn dress_walker(
             ),
             Err(err) => warn!("cloth: no tabi: {err}"),
         }
-        match kimono::hidden_body(&sk, &crate::assets_dir().join(body::BODY_GLB)) {
+        match kimono::hidden_body(
+            &sk,
+            &crate::assets_dir().join(glb),
+            outfit.below_knee,
+            outfit.past_elbow,
+        ) {
             Ok((m, p, indices, hidden)) => {
                 info!("cloth: {hidden} skin triangles hidden under the robe");
                 commands.spawn(HideSkin {
@@ -1975,7 +2046,7 @@ fn dress_walker(
                             mesh: m,
                             primitive: p,
                         }
-                        .from_asset(body::BODY_GLB),
+                        .from_asset(glb),
                     ),
                     indices,
                 });
@@ -1994,7 +2065,6 @@ fn step_kimonos(
     world: Option<Res<WalkWorld>>,
     gravel: Option<Res<crate::gravel::Gravel>>,
     wind: Option<Res<crate::wind::Wind>>,
-    mut timing: ResMut<ClothTiming>,
     mut kimonos: Query<(&mut Kimono, &mut Visibility)>,
     bodies: Query<(&Body, &body::BodyDrive, &Visibility), Without<Kimono>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -2079,12 +2149,19 @@ fn step_kimonos(
             mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
             mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, nrm);
         }
+        let timing = &mut k.timing;
         timing.total += t0.elapsed().as_secs_f64();
         timing.steps += steps as u32;
         timing.frames += 1;
         if timing.frames.is_multiple_of(600) {
+            // The walker's line keeps its old form for the phases' tools; others name themselves.
+            let who = if k.name == "walker kimono" {
+                String::new()
+            } else {
+                format!("[{}]", k.name)
+            };
             debug!(
-                "cloth: {:.3} ms a frame, {:.3} ms a step (mean of 600 frames, restarts {:?}), root {:?}",
+                "cloth{who}: {:.3} ms a frame, {:.3} ms a step (mean of 600 frames, restarts {:?}), root {:?}",
                 timing.total * 1e3 / 600.0,
                 timing.total * 1e3 / timing.steps.max(1) as f64,
                 k.cloth.restarts,
@@ -2234,6 +2311,7 @@ mod tests {
                     speed: vel.length(),
                     velocity: vel,
                     floor: 0.0,
+                    ..default()
                 };
                 let p = st.solve(&sk, &drive, &flat, STEP);
                 let floor = Floor::flat(0.0);
@@ -2446,6 +2524,7 @@ mod tests {
                 speed,
                 velocity: vel,
                 floor: 0.0,
+                ..default()
             };
             let pose = st.solve(&sk, &drive, &flat, dt);
             let frame = Frame {
@@ -2667,6 +2746,7 @@ mod tests {
                 speed,
                 velocity: vel,
                 floor: floor_y,
+                ..default()
             };
             let pose = st.solve(&sk, &drive, &ground, STEP);
             let back = Vec2::new(yaw.sin(), yaw.cos());
@@ -2899,6 +2979,7 @@ mod tests {
                 speed,
                 velocity: vel,
                 floor: floor_y,
+                ..default()
             };
             let pose = st.solve(&sk, &drive, &ground, STEP);
             // The bench: its line through the seat point, 38 cm deep.

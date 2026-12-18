@@ -934,7 +934,8 @@ fn stain_kimonos(
     wet_args: Res<WetArgs>,
     time: Res<Time<Real>>,
     river: Res<River>,
-    bodies: Query<&Body>,
+    // Wounds are the walker's: a guest's kimono (phase 7) takes none until the duel.
+    bodies: Query<&Body, With<crate::body::WalkerBody>>,
     mut kimonos: Query<KimonoStain>,
     mut mats: ResMut<Assets<KimonoMaterial>>,
     mut images: ResMut<Assets<Image>>,

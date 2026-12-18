@@ -47,7 +47,9 @@ mod gpu;
 mod grass;
 mod gravel;
 mod grit;
+mod guest;
 mod highlight;
+mod katana;
 mod kimono;
 mod koi;
 mod koi_mesh;
@@ -529,6 +531,7 @@ fn main() {
     .add_plugins((wet::WetPlugin, wade::WadePlugin, grit::GritPlugin, stain::StainPlugin))
     .add_plugins(body::BodyPlugin)
     .add_plugins(cloth::ClothPlugin)
+    .add_plugins(guest::GuestPlugin)
     .add_plugins(wind::WindPlugin)
     .add_plugins(seasons::SeasonPlugin)
     .add_plugins(aa::AaPlugin)

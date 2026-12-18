@@ -539,6 +539,12 @@ pub fn bow_curve(t: f32) -> f32 {
 /// Seconds a bow takes, down and back up.
 pub const BOW_SECONDS: f32 = 3.3;
 
+/// A full breath in extends the chest by this much (radians) and lifts each clavicle by this
+/// much: a calm breath moves the sternum a few millimeters, which reads at a few meters only as
+/// the shoulders' rise.
+const BREATH_EXTEND: f32 = 0.03;
+const BREATH_LIFT: f32 = 0.025;
+
 // ---------------------------------------------------------------------------------------------
 // The solver
 // ---------------------------------------------------------------------------------------------
@@ -563,6 +569,12 @@ pub struct BodyDrive {
     pub velocity: Vec2,
     /// The floor under a bench sitter's feet, or under a kneeler.
     pub floor: f32,
+    /// Breathing, -1 (breathed out) to 1 (in): the chest opens and the shoulders lift a little,
+    /// the head held level. 0 for the walker, whose camera would bob with it.
+    pub breath: f32,
+    /// A shift of weight: the trunk leaning toward its left (positive) or right, radians, the
+    /// neck taking half of it back so the head stays near level.
+    pub lean: f32,
 }
 
 /// One foot's plan: where it is planted, or the swing it is in.
@@ -714,6 +726,11 @@ impl BodyState {
             c[b.spine] = c[b.pelvis]
                 * Quat::from_rotation_y(-0.6 * pelvis_yaw)
                 * Quat::from_rotation_x(k.flex[0] + lean);
+            if drive.lean != 0.0 {
+                // A side bend from the lower spine (model +Z is forward; turning about it by a
+                // negative angle tips the trunk toward the body's left).
+                c[b.spine] *= Quat::from_rotation_z(-drive.lean);
+            }
             c[b.spine_upper] = c[b.spine]
                 * Quat::from_rotation_y(-0.6 * pelvis_yaw + 0.08 * rel_yaw)
                 * Quat::from_rotation_x(k.flex[1]);
@@ -722,8 +739,18 @@ impl BodyState {
             c[b.chest] = c[b.spine_upper]
                 * Quat::from_rotation_y(-0.5 * pelvis_yaw + 0.12 * rel_yaw)
                 * Quat::from_rotation_x(k.flex[2] + chest_extra);
+            if drive.breath != 0.0 {
+                // Breathing in straightens the upper back a little.
+                c[b.spine_upper] *= Quat::from_rotation_x(-BREATH_EXTEND * 0.5 * drive.breath);
+                c[b.chest] *= Quat::from_rotation_x(-BREATH_EXTEND * drive.breath);
+            }
             for s in 0..2 {
                 c[b.clavicle[s]] = c[b.chest];
+                if drive.breath != 0.0 {
+                    // The shoulders rise: the clavicle's outer end lifts about the forward axis.
+                    c[b.clavicle[s]] =
+                        Quat::from_rotation_z(SIDES[s] * BREATH_LIFT * drive.breath) * c[b.chest];
+                }
             }
             let head_flex = (look_flex - chest_extra).clamp(-0.9, 1.1);
             // The trunk has already turned 0.2 of the look.
@@ -733,6 +760,12 @@ impl BodyState {
             c[b.neck] = c[b.chest]
                 * Quat::from_rotation_y(yaw_left * 0.4)
                 * Quat::from_rotation_x(head_flex * 0.4 - 0.2 * (1.0 - look));
+            if drive.breath != 0.0 || drive.lean != 0.0 {
+                // The neck gives back the breath's extension and half the lean, so the head
+                // stays near level.
+                c[b.neck] *= Quat::from_rotation_x(BREATH_EXTEND * 1.5 * drive.breath)
+                    * Quat::from_rotation_z(0.5 * drive.lean);
+            }
             c[b.head] = c[b.neck]
                 * Quat::from_rotation_y(yaw_left * 0.6)
                 * Quat::from_rotation_x(head_flex * 0.6);
@@ -1898,6 +1931,7 @@ mod tests {
                 speed,
                 velocity: vel,
                 floor: fy,
+                ..default()
             };
             let pose = st.solve(sk, &drive, &bumpy, dt);
             assert!(

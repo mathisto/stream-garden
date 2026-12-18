@@ -103,6 +103,22 @@ impl KimonoSpec {
         }
     }
 
+    /// The guest's kimono (phase 7): the same cut for the 1.70 m guest (`guest.glb`), whose
+    /// shoulders and hips sit 3 to 4 cm lower and whose arms are 3 cm shorter, in a pale gray
+    /// undyed cotton with a near-black obi.
+    pub fn guest() -> Self {
+        Self {
+            sleeve_width: 0.37,
+            sleeve_depth: 0.46,
+            sleeve_attach: 0.37,
+            collar_end: 0.68,
+            obi: (0.94, 1.03),
+            cloth: Color::srgb(0.80, 0.81, 0.80),
+            obi_color: Color::srgb(0.05, 0.045, 0.05),
+            ..Self::walker()
+        }
+    }
+
     fn cells(&self, m: f32) -> usize {
         (m / self.h).round().max(1.0) as usize
     }
@@ -652,9 +668,14 @@ impl Drape {
 }
 
 /// Builds the walker's kimono (or any other spec) for a skeleton.
+#[allow(dead_code)] // the game dresses bodies through `build_for`; the tests use this
 pub fn build(spec: &KimonoSpec, sk: &Skeleton) -> Garment {
-    let surface =
-        crate::bodysurf::load_cached(sk, &crate::assets_dir().join(body::BODY_GLB)).ok();
+    build_for(spec, sk, body::BODY_GLB)
+}
+
+/// `build` for the body in `glb` (under `assets/`): the guest's, or the walker's.
+pub fn build_for(spec: &KimonoSpec, sk: &Skeleton, glb: &str) -> Garment {
+    let surface = crate::bodysurf::load_cached(sk, &crate::assets_dir().join(glb)).ok();
     build_on(spec, sk, surface.as_deref())
 }
 
@@ -1925,10 +1946,15 @@ pub fn zori(sk: &Skeleton) -> (SkinnedPart, SkinnedPart) {
 /// kneecaps, below the collar's V (the kneecaps showed through the skirt in a stride). Returns
 /// the glTF mesh and primitive and the skin's index list with those triangles left out. Under a robe that hugs spheres along the bones,
 /// a chest or thigh that bulges past them shows through; hiding what the robe covers is what
-/// games do with clothes.
+/// games do with clothes. `below_knee` is how far under the knee joint the hidden kneecap
+/// reaches (3 cm for the walker; the seated guest's skirt lies over more of the shin), and
+/// `past_elbow` how far down the forearm from the elbow the hidden skin reaches (none for the
+/// walker; the seated guest's bent elbows push the forearm's top through the sleeve).
 pub fn hidden_body(
     sk: &Skeleton,
     path: &std::path::Path,
+    below_knee: f32,
+    past_elbow: f32,
 ) -> Result<(usize, usize, Vec<u32>, usize), String> {
     let doc = gltf::Gltf::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let buffers = gltf::import_buffers(&doc.document, path.parent(), doc.blob.clone())
@@ -2027,15 +2053,34 @@ pub fn hidden_body(
         .into_u32()
         .collect();
     let arm = [b.upperarm[0], b.upperarm[1]];
+    let fore = [b.forearm[0], b.forearm[1]];
     let knee = sk.model[b.shin[0]].p.y.max(sk.model[b.shin[1]].p.y);
     let neck = sk.model[b.neck].p;
     let hide: Vec<bool> = (0..pos.len())
         .map(|v| {
-            // Nearly all its weight under the robe.
             let p = pos[v];
             let at = |m: &[bool], k: usize| m.get(joints[v][k] as usize).copied().unwrap_or(false);
+            // The top of the forearm, within `past_elbow` of the elbow, rides in the sleeve.
+            // At the crease the weight splits evenly with the upper arm, so a third will do.
+            let by_elbow = past_elbow > 0.0
+                && joints[v].iter().zip(weights[v]).any(|(&j, w)| {
+                    w > 0.3
+                        && skin
+                            .joints()
+                            .nth(j as usize)
+                            .and_then(|n| {
+                                sk.names.iter().position(|m| Some(m.as_str()) == n.name())
+                            })
+                            .and_then(region)
+                            .and_then(|r| fore.iter().position(|&f| f == r))
+                            .is_some_and(|s| p.distance(sk.model[fore[s]].p) < past_elbow)
+                });
+            if by_elbow {
+                return true;
+            }
+            // Nearly all its weight under the robe.
             let under: f32 = (0..4)
-                .filter(|&k| at(&covered, k) || (at(&shin, k) && p.y > knee - 0.03))
+                .filter(|&k| at(&covered, k) || (at(&shin, k) && p.y > knee - below_knee))
                 .map(|k| weights[v][k])
                 .sum();
             if under < 0.9 {
@@ -2062,7 +2107,7 @@ pub fn hidden_body(
             } else {
                 neck.y - 0.08
             };
-            on_arm || (p.y > knee - 0.03 && p.y < collar)
+            on_arm || (p.y > knee - below_knee && p.y < collar)
         })
         .collect();
     let kept: Vec<u32> = idx

@@ -723,3 +723,62 @@ most like real cotton up close, but faint, and it cannot be shipped. Weak points
 within its 3.5 cm triangles, so the threads kink at triangle edges where the drape is pulled hardest; the weave
 breaks at every panel seam, as a real seam breaks it; Fabric 036's size is an estimate; and Fabric 122's
 cross-fade leaves a faint blurred cross where the two layers of the tile overlap.
+
+**2026-12-17, phase 7 (the guest).** A man of about 55 now sits on the pavilion's back bench in a pale kimono with a
+dark obi, a katana on the floor at his right foot (`src/guest.rs`, `src/katana.rs`). `tools/blender/body.py --guest`
+builds him from the walker's generator under a new name, `assets/models/body/guest.glb`: 1.70 m against the walker's
+1.75, heavier and more muscular, with MakeHuman's middle-aged Asian skin, short hair and ten face targets (a squarer
+head, broader chin and cheekbones, a wider nose with a hump, lower brows); 18,620 body triangles and 9,550 for the
+head, eyes at 1.59 m. `body.rs` poses him with the walker's skeleton code, from a `BodyDrive` that `guest.rs` fills
+each frame from `Mind`, a small state machine the tests run without the game. He breathes 12 to 14 times a minute,
+each breath a little longer or shorter than the last, as a 0.03 rad extension of the chest and a 0.025 rad lift of
+the clavicles, with the neck giving the head back; every 15 to 35 s he shifts his weight to one of four leans of up
+to 2 degrees over 1.6 s. Once the walker is within 12 m and within 110 degrees of his front, his head turns toward
+the walker's eyes, up to 60 degrees of yaw and 0.3 rad down or 0.2 up, eased at a rate of 3 a second and at most 1.6
+rad/s, with the trunk taking a fifth of the turn as it does for the walker's own look. When the walker bows within 4
+m and faces him within 45 degrees, he bows back from the bench 0.7 s after the walker is halfway down, on the
+walker's 3.3 s bow curve, and not again until the walker has straightened. In scripted runs every clock runs on the
+fixed 1/60 s step and starts at the river's first readback, as the shot's frames do, so a `--fixed-step` shot
+catches him at the same moment each time. `--npc 0` leaves the pavilion empty.
+
+The katana is a `KatanaSpec` in meters, for phase 8 to draw and hold: a 70 cm blade with 1.6 cm of curve, 3.1 cm wide
+at the habaki and 2.2 cm at the 3.5 cm kissaki, a 7.5 cm tsuba, a 25.5 cm tsuka in a procedural ito wrap over same,
+and a 74 cm saya. `lying` lays it on the flat of its omote side, resting on the tsuba's rim and the scabbard's end,
+the edge toward its owner and the tsuka forward; the blade and the habaki are built and hidden in the saya.
+`WalkWorld::seat_guest` adds a capsule from his hips to his feet to the walker's colliders and cuts the back bench
+short 45 cm from his hips, so the walker cannot walk through him or sit in his lap.
+
+His kimono is the walker's cut for his body (`KimonoSpec::guest`: cloth of sRGB (0.80, 0.81, 0.80), an obi of (0.05,
+0.045, 0.05), sleeves 2 cm narrower and shorter), with the linen weave. To dress a second body, `cloth.rs` now reads
+an `Outfit` from each body (its pattern, model, name, step rate and how much skin the robe hides), keeps the timing
+per garment and logs it by name; wetness, grit and stains iterate every kimono, and wounds stay the walker's. A test
+steps the walker's kimono through 3 s of walking alone and again with the guest's built and stepped between its
+steps, and finds every particle within 1e-6 m. Seated, his skirt lies over the knees and his bent elbows press the
+sleeves, so his outfit hides 30 cm of shin under the knee (the walker's 3 cm) and 12 cm of forearm past the elbow
+(the walker's none); before that, skin poked through at the knee and the elbows.
+
+The bar is met for cost. At the walker's 12 substeps the guest's kimono would cost about as much as the walker's,
+and at 6 substeps in a 60 Hz step it cost 1.29 ms a frame in the game, 3.3 ms for the two. A seated body hardly
+moves, so his cloth now steps at 30 Hz in 6 substeps, with `cloth::Player` drawing between the steps as it does for
+the walker. Three `--bench 4 --passes` runs each way with the walker standing outside the pavilion, alternated with
+`--npc 0`, read the walker's kimono at 1.79 to 2.01 ms a frame and the guest's at 0.66 to 0.80 ms (1.31 to 1.60 ms a
+step), 2.44 to 2.82 ms for the two over six windows of 600 frames, under the 3 ms budget. The walker's own cost was the
+same without the guest (1.79 to 1.96 ms). Frame times read 38.6, 40.0 and 39.4 ms against 39.3, 39.2 and 35.4 ms, and
+the main opaque pass 1.34, 1.39 and 1.43 ms against 1.35, 1.27 and 1.38 ms, inside the runs' spread. The margin is
+thin: phase 2 measured the walker's kimono at 2.21 to 2.37 ms a step while other work held the machine, and at that
+the two would reach about 3.2 ms. In the test of three minutes seated the guest's kimono stays finite, at most 3.1 cm into a collision
+sphere and 24 cm off the body, never restarts, and takes 0.91 ms a step at 30 Hz.
+
+The shots and the contact sheet are in `.scratch/cloth/phase7/`, and its tools take them again: the pavilion by day
+with the guest and with `--npc 0`, at dusk and at night, where the pale robe carries the figure; the guest seated
+with the katana; the head turned 60 degrees to a walker at his side; the walker bowing and the guest bowing back;
+and the walker's view on walking up to the bench, where the guest looks up at the walker's eyes. Weak points: the
+seated bow is shallow, a forward lean with the head lowered, which reads plainly only from the side; a sliver of
+skin of 2 to 3 px still shows at 1.5 m under his right arm, where the sleeve's opening meets the body; MakeHuman's
+face reads as a person but without expression, and the eyes do not lead the head; his feet keep their tabi and zori
+flat on the floor through a weight shift; the two kimono cuts take about 2.3 s each at startup on the main thread;
+and on a busy machine the two garments may pass 3 ms by about 0.2 ms. For phase 8 the guest is the
+opponent: `Mind` can grow states for rising, drawing and stances, `KatanaSpec::blade_segment` gives the blade as a
+segment for hits, the `Katana` component names the blade's and the saya's entities so a draw can show one and move
+the other, and a standing or fighting guest needs his cloth back at 60 Hz and 12 substeps (`Cloth::set_rate`), which
+puts the two garments at about 4 ms.
