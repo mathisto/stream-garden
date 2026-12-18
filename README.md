@@ -1,5 +1,8 @@
 # rill
 
+**Retired on 2026-12-17.** [docs/RETROSPECTIVE.md](docs/RETROSPECTIVE.md) is the handoff: what rill does, what was
+left open, the lessons, where everything lives and how to build it again.
+
 A mountain stream simulated as shallow water, flowing past photo-scanned rocks, with sound that
 follows the flow, written in Rust on Bevy 0.20 for native Windows.
 
