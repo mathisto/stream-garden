@@ -1,0 +1,53 @@
+RESEARCH REPORT: cloud-pruned kuromatsu for rill. Read-only, nothing installed or downloaded. Caveat: the search tooling returns summaries, so several facts below are flagged "not found" or "my inference". I found no primary source with pad dimensions, no talk on Ghost of Tsushima pine foliage, and no Witcher 3 or RDR2 pine-specific talk.
+
+## 1. What a real pad looks like
+
+- **Needles.** The botanical range is 7-12 cm long and 0.7-1.2 mm wide, dark green, in fascicles of 2 ([Gymnosperm Database](https://conifers.org/pi/Pinus_thunbergii.php)). Extension sources say "stiff, stout", 2-5 in., and persisting 2-5 years ([Virginia Tech](https://dendro.cnre.vt.edu/dendrology/syllabus/factsheet.cfm?ID=142), [Utah State](https://extension.usu.edu/treebrowser/catalog/pine-japanese-black.php)). Pruned garden trees run at the short end (my inference, since needle length drops with decandling per [Bonsai Tonight](https://bonsaitonight.com/2011/07/19/decandling-japanese-black-pine/)). I found no source describing the two faces of the needle (underside paler or glaucous). Treat that as unverified and use a single dark green with a slightly lighter, yellower back.
+- **Candles.** The buds are white, slightly resinous and 1.5-2 cm long. Young shoots carry a dense whitish tomentum ([Gymnosperm DB](https://conifers.org/pi/Pinus_thunbergii.php)). Spring candles are "very tall, skinny cylinders" ([Chicago Botanic Garden](https://www.chicagobotanic.org/blog/learning/candling-japanese-garden)). I found no candle length in cm. A pruning rule of thumb is to cut candles when they are about half the length of last year's needles ([MSU](https://www.canr.msu.edu/news/pruning_pines)).
+- **Midoritsumi** (early summer, by hand, before candles harden). Keep two candles per branch end, three at most, and remove the longest middle one if there are three. Shorten the survivors to about two-thirds of their length ([japanesegardens.jp](https://japanesegardens.jp/midoritsumi-and-momiage-pruning-pines/)).
+- **Momiage** (Nov-Dec). All old needles are pulled until only 7-8 pairs remain at the end of each branch. Kyoto gardens sometimes keep about 15 pairs ([same page](https://japanesegardens.jp/midoritsumi-and-momiage-pruning-pines/)). The purpose is to let light reach the lower foliage ([niwaki.com](https://www.niwaki.com/mid-winter-momiage), via search snippet).
+- **Pad shape.** Pads are half-round clouds with a lightly curved top and a flat underside. From below you see the branch structure "resembling the veins of a leaf" ([japanesegardens.jp](https://japanesegardens.jp/midoritsumi-and-momiage-pruning-pines/)). They are distinct units, not one mass. Left alone, neighboring pads merge within a few years ([Chicago Botanic Garden](https://www.chicagobotanic.org/blog/learning/candling-japanese-garden)). Candling pushes growth outward more than upward (same page).
+- **Not found:** the percentage of openness, the angle of needles on the shoot, and how browning inner needles look. The 7-8 pairs figure per branch end implies sparse tufts of about 15 needles at the tips, with twig showing between them. The brushy, radiating shape is my inference from that.
+
+## 2. Bark and branch structure
+
+- **Bark** is dark gray or purple-gray, scaly and longitudinally fissured ([Gymnosperm DB](https://conifers.org/pi/Pinus_thunbergii.php)). Mature bark breaks into irregular, rough, scaly plates ([Virginia Tech](https://dendro.cnre.vt.edu/dendrology/syllabus/factsheet.cfm?ID=142)). I found no plate dimensions, so plates of 3-8 cm with fissures are my estimate. Young branches are light brown with bracts and later go smooth ([Gymnosperm DB](https://conifers.org/pi/Pinus_thunbergii.php)).
+- **Training.** Pads are trained as separate clouds on the branches ([RHS cloud pruning](https://www.rhs.org.uk/plants/types/trees/cloud-pruning)). The standard reference is Jake Hobson's *Niwaki* ([Wikipedia](https://en.wikipedia.org/wiki/Niwaki)). I found no source with pad counts for a 3 m tree or details on drooping arms or collars. Use my estimate of 5-9 pads on a 3 m tree.
+
+## 3. Real-time techniques
+
+- **SpeedTree.** Its card generator has "Card Smoothing", which pushes normals away from each card's center. The leaf generator has "Puffiness", which pushes normals outward around the pivot. Both are dome-normal tricks ([card docs](https://docs.unity.com/en-us/speedtree-modeler/10/card-generator-properties), [leaf docs](https://docs.unity.com/en-us/speedtree-modeler/10/leaf-generator-properties)). Subsurface is driven by separate Color and Amount maps ([materials and maps](https://docs.unity.com/en-us/speedtree-modeler/10/materials-and-maps)).
+- **GPU Gems 3, "Next-Generation SpeedTree Rendering" (2007).** Alpha-to-coverage is used on fronds and leaf cutouts because it needs no sorting. Backlit color is a yellow variant, (G×0.9, G, G×0.2), blended by the light-view angle, with specular reduced on the back ([ch. 4](https://developer.nvidia.com/gpugems/GPUGems3/gpugems3_ch04.html)).
+- **Mip problem.** Alpha-tested cards shrink and vanish at low mips. Castaño's "Computing Alpha Mipmaps" fixes this by scaling alpha per mip to preserve the coverage fraction ([article](https://www.ludicon.com/castano/blog/articles/computing-alpha-mipmaps/), via search summary only, since the fetch returned 503). A comparison of methods is at [lisyarus](https://lisyarus.github.io/blog/posts/exploring-ways-to-mipmap-alpha-tested-textures.html). Its best result averages premultiplied color and replaces alpha with a max-downsampled SDF. A simple lerp-to-local-max at 0.75 also worked.
+- **Unreal Nanite Foliage** (experimental). It argues against alpha-masked cards (overdraw, flat look). It uses assemblies, which instance branch or frond parts, and voxels that take over at distance. Its demo tree is about 41M triangles, so it is not a budget model for us ([Epic docs](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-foliage)).
+- **Ghost of Tsushima.** The GDC 2021 talk "Procedural Grass in Ghost of Tsushima" covers grass only. It mentions tilting blade normals outward for a rounded look ([GDC Vault](https://gdcvault.com/play/1027214/contactUs), via search summary). Foliage is rigged to wind joints ([PlayStation Blog](https://blog.playstation.com/?p=345372)). I found no pine card breakdown.
+- **Witcher 3.** It is built on the SpeedTree SDK ([SpeedTree store](https://store.speedtree.com/?p=2530), snippet). I found no GDC talk.
+- **Horizon and RDR2.** The Horizon talk "GPU-Based Run-Time Procedural Placement in Horizon Zero Dawn" (GDC 2017) is about placement, not shading ([PDF](https://www.guerrilla-games.com/media/News/Files/GDC2017_VanMuijden_GPUBasedProceduralPlacementInHorizonZeroDawn.pdf)). Fabien Bauer's RDR2 SIGGRAPH 2019 talk did not surface any foliage detail ([summary](https://imgeself.github.io/posts/2020-06-19-graphics-study-rdr2)).
+- **Triangles per pad.** Nothing found. My estimate follows below.
+
+## 4. Recipe for our pipeline (my synthesis; no source covers it directly)
+
+1. **Needle atlas, built in Blender.** Build 3-4 real tuft models: 12-20 needles of 7-9 cm in pairs on a short twig, splayed 20-40 degrees, plus a candle variant. Render them with an orthographic camera in Cycles into a 2x2 atlas, 1024 px per cell, with transparent background. Bake these maps: albedo, tangent normal (a flat plane with needles baked in), translucency or thickness (a gray value, brighter at needle tips), and alpha. Use a gradient from olive-yellow at the base to dark green at the tip. Set old inner needles to a brown-tan tint in a separate variant.
+2. **Mips.** Pre-build mips with coverage-preserving alpha (the Castaño or lisyarus method). Or use a hash/dither shader plus MSAA alpha-to-coverage. Bevy has `AlphaMode::AlphaToCoverage`.
+3. **Pad geometry.** Each pad is a half-dome of 40-70 tuft cards. Each card is two crossed quads or a bent quad, 20-30 cm across (a pad is about 60-120 cm wide). Orient cards radially outward and slightly upward from the twig tips, denser on the top and rim, sparse on the flat underside. Add 15-30 real twig tubes underneath, visible as the "leaf veins". That is roughly 100-200 triangles per pad at LOD0, plus the twigs.
+4. **Normals.** Bake the vertex normals toward the pad center (normalized vertex-minus-center direction, mixed about 70% with the card normal). This is the Card Smoothing and Puffiness idea.
+5. **Translucency.** Use a small custom shader, or an emissive/diffuse-transmission trick modulated by the thickness map, with the yellow-green backlight tint from GPU Gems 3.
+6. **Trunk and bark.** Use a displaced mesh with a plated, fissured normal and height texture (dark gray-brown, lighter plates), a taper, S-curves, collars and scars at the arm bases.
+7. **LOD.** Past about 25 m, merge the pad to a lower-count dome of cards.
+
+## 5. Free assets
+
+- **Poly Haven** has only dry, gnarled branches, CC0, about 17K triangles ([Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01)). This is useful as a reference for twig and bark shapes, not for needles. I found no fresh pine branch or ambientCG pine entry.
+- **OpenGameArt** has pine needle textures, though the license listing was inconsistent (one says "GPL 2.0 CC0") ([pine needles category](https://opengameart.org/texture-category/pine-needles)). Verify each before use.
+- Sketchfab pine models turned up as CC-BY or unclear, with no CC0 black pine found. Nothing worth depending on.
+
+## Recommendations for rill
+
+- **Approach:** Alpha-masked needle-tuft cards on a real twig skeleton, with baked dome normals and a thickness-driven backlight. Make our own atlas in Blender from real needle geometry.
+- **Budget (my estimates):** about 40-70 cards per pad, 6-9 pads, so roughly 1-2K triangles of foliage per tree plus a 3-6K triangle trunk and branches. One 1024x1024 or 2048x1024 atlas (4 cells). Add LOD merging past 25 m.
+- **Three things that matter most:**
+  1. **Sparse, radial tufts with twigs and sky showing through.** Thin to 7-8 needle pairs per tip, a flat underside and a domed top, not a solid disc.
+  2. **Dome-shaded normals plus a thickness-based backlight.** This gives flat cards volume and removes the plastic look.
+  3. **Coverage-preserving alpha mips (or alpha-to-coverage).** Otherwise the needles thin out and vanish at 5-10 m.
+  Bark with plates and fissures, taper and curves is a close fourth.
+</agent-message>

@@ -170,6 +170,7 @@ The README's "The garden" and "Layout" sections list every feature and module. I
 | `assets/PROVENANCE.csv`, `docs/ASSETS.md` | Where every asset came from and its license | yes |
 | `tools/`, `tools/blender/` | Asset builders: Blender scripts, audio synthesis, texture and map makers | yes |
 | `docs/research/` | Fifty dated notes, one per decision or feature, with sources | yes |
+| `docs/research/2026-12-15-raw-sweeps/` | Six unedited agent sweeps behind the 2026-12-15 and 2026-12-16 notes, moved out of `.scratch/` at retirement | yes |
 | `docs/review-2026-12-17.jpg` | Contact sheets of the eight cloth phases, stacked | yes |
 | `downloads/` | Source archives for the CC0 fabric scans and the owner's Texturelabs fabric, each with its LICENSE.txt | no |
 | `styles/` and `.vale.ini` | The Vale prose style and the project vocabulary | yes |
